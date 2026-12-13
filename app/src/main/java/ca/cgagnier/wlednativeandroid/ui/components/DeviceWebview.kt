@@ -97,6 +97,7 @@ import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_CLIENT
+import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
 import ca.cgagnier.wlednativeandroid.service.bleupdate.BleFirmwareUpdate
 import ca.cgagnier.wlednativeandroid.ui.components.LoadingState.Finished
 import ca.cgagnier.wlednativeandroid.ui.components.LoadingState.Loading
@@ -136,7 +137,7 @@ fun DeviceWebView(
     Log.i(TAG, "composing webview")
     val webView = webViewViewModel.webView().collectAsState().value
     val connectionManager: DeviceConnectionManager = koinInject()
-    val pageUrl = rememberDevicePageUrl(device, connectionManager)
+    val pageUrl = rememberDevicePageUrl(device, connectionManager, webViewViewModel.displayedPageUrl)
     navigator.backQueue = webViewViewModel.backQueue
     var showDownloadCompleteToast by remember { mutableStateOf(false) }
     val downloadScope = rememberCoroutineScope()
@@ -238,7 +239,9 @@ fun DeviceWebView(
         if (state.isError) {
             DeviceErrorScreen(
                 onRetry = {
-                    resetWebview()
+                    state.loadingState = Loading(0.0f)
+                    state.isError = false
+                    navigator.loadUrl(webView.failedUrlOr(pageUrl))
                 },
             )
         } else {
@@ -309,6 +312,9 @@ fun DeviceWebView(
     }
 }
 
+/** The page that failed to load, or [pageUrl] when the web view has none. */
+private fun WebView.failedUrlOr(pageUrl: String): String = url?.takeUnless { it == "about:blank" } ?: pageUrl
+
 /** Asks for the permission to show the notifications of a firmware update, when the first one starts. */
 @Composable
 private fun AskForUpdateNotifications(update: BleFirmwareUpdate) {
@@ -364,6 +370,10 @@ class CustomWebViewClient : WebViewClient() {
     var blePageLoader: BlePageLoader? = null
         internal set
 
+    /** The last page requested over BLE got no answer: [onPageFinished] shows the app's error screen. */
+    @Volatile
+    private var isBlePageMissing = false
+
     /**
      * Answers the requests of a page loaded over BLE ([isBlePageHost]); everything else loads as usual (null).
      * Called on a background thread, so waiting for the board's answer here doesn't block the UI.
@@ -375,6 +385,10 @@ class CustomWebViewClient : WebViewClient() {
         val path = url.pathAndQuery
         // A POST arrives here without its body (405): the page's POSTs go through BlePageBridge instead
         val response = runBlocking { loader.load(request.method, path) }
+        val isPageMissing = request.isForMainFrame && response.status == BleProtocol.STATUS_BUSY
+        if (request.isForMainFrame) isBlePageMissing = isPageMissing
+        // Not empty: the web view may show its own error page for an error without any content
+        val body = if (isPageMissing) " ".encodeToByteArray() else response.body
         Log.d(TAG, "BLE ${request.method} $path: ${response.status}, ${response.body.size} B")
         return WebResourceResponse(
             response.mimeType,
@@ -382,7 +396,7 @@ class CustomWebViewClient : WebViewClient() {
             response.status,
             response.reasonPhrase,
             response.disposition?.let { mapOf(HttpHeaders.ContentDisposition to it) }.orEmpty(),
-            ByteArrayInputStream(response.body),
+            ByteArrayInputStream(body),
         )
     }
 
@@ -400,6 +414,8 @@ class CustomWebViewClient : WebViewClient() {
         Log.d(TAG, "onPageFinished $url")
         if (url != "about:blank") {
             state.loadingState = Finished
+            if (isBlePageMissing) state.isError = true
+            isBlePageMissing = false
         }
     }
 

@@ -56,7 +56,7 @@ enum class DeviceTransport {
 }
 
 /**
- * @property transport What the connection currently uses (Wi-Fi when nothing is connected).
+ * @property transport What the connection uses, or used last while nothing is connected (at first: Wi-Fi).
  * @property bleRssi Signal strength of the BLE link in dBm, while [transport] is [DeviceTransport.BLE].
  * @property needsRePairing The board refused the last BLE connection: the bond was removed on the phone or the
  *   board, so it has to be paired again (in its pairing window).

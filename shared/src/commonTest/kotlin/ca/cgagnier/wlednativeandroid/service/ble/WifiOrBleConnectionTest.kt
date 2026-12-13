@@ -289,10 +289,23 @@ class WifiOrBleConnectionTest {
     }
 
     @Test
-    fun aLostBleLinkPutsTheLinkBackOnWifi() = runTest {
+    fun aLostBleLinkStaysOnBleWithoutASignal() = runTest {
         val connection = connectedOverBle()
 
         ble.status.value = BleStatus.DISCONNECTED
+        runCurrent()
+
+        assertEquals(WebsocketStatus.DISCONNECTED, connection.status.value)
+        assertEquals(ConnectionLink(transport = DeviceTransport.BLE), connection.link.value)
+    }
+
+    @Test
+    fun wifiConnectingAfterALostBleLinkPutsTheLinkBackOnWifi() = runTest {
+        val connection = connectedOverBle()
+        ble.status.value = BleStatus.DISCONNECTED
+        runCurrent()
+
+        wifi.status.value = WebsocketStatus.CONNECTED
         runCurrent()
 
         assertEquals(ConnectionLink(), connection.link.value)

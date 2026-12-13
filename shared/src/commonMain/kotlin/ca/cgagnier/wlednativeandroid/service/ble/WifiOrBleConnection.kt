@@ -89,8 +89,9 @@ data class WifiOrBleConfig(
  * After the board refuses BLE ([ConnectionLink.needsRePairing]), BLE is only tried again on [connect] (e.g. a
  * refresh): every attempt makes the phone ask to pair, so it isn't retried on its own.
  *
- * [pause] drops BLE but keeps the [link] (an open device page stays on BLE instead of reloading over Wi-Fi), and
- * [resume] reconnects BLE right away when it was in use, instead of waiting for Wi-Fi to fail again.
+ * The [link] stays on BLE when BLE is lost or dropped by [pause], until Wi-Fi connects: an open device page stays
+ * instead of reloading over Wi-Fi. [resume] reconnects BLE right away when it was in use, instead of waiting for Wi-Fi
+ * to fail again.
  *
  * Over BLE, the device's state and info come from `GET /json/si` once connected; after that, the board's SI pushes
  * carry both, like the Wi-Fi WebSocket.
@@ -254,9 +255,6 @@ class WifiOrBleConnection(
             }
         } finally {
             bleStatus.value = WebsocketStatus.DISCONNECTED
-            // While paused, the link stays as it was: resume() reconnects BLE right away
-            val paused = synchronized(lock) { isPaused }
-            if (!paused) _link.update { ConnectionLink(needsRePairing = it.needsRePairing) }
         }
     }
 
@@ -291,7 +289,7 @@ class WifiOrBleConnection(
         logger.i { "BLE link to ${connection.bleId} lost" }
         signal.cancel()
         pushes.cancel()
-        _link.value = ConnectionLink()
+        _link.update { it.copy(bleRssi = null) }
     }
 
     private fun <T> decodeOrNull(message: BleMessage, serializer: KSerializer<T>): T? {

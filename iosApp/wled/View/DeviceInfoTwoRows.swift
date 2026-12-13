@@ -35,7 +35,7 @@ struct DeviceInfoTwoRows: View {
                     .lineLimit(1)
                     .fixedSize()
                     .lineSpacing(0)
-                if device.link.transport == .ble {
+                if device.isOnline && device.link.transport == .ble {
                     bleSignalLabel
                 } else {
                     let signalRssi = device.stateInfo?.info.wifi.rssi
@@ -52,6 +52,9 @@ struct DeviceInfoTwoRows: View {
                         getSignalIcon(signalLevel: signalLevel)
                     }
                     .labelStyle(.iconOnly)
+                    if !device.isOnline, device.device.bleId?.isEmpty == false {
+                        bleSignalLabel
+                    }
                 }
                 if activeSoundSyncTargets.isDeviceReceiving(device) {
                     Label {
@@ -107,11 +110,12 @@ struct DeviceInfoTwoRows: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The Bluetooth signal, shown in place of the Wi-Fi one while the device is reached over BLE.
+    /// The Bluetooth signal, shown in place of the Wi-Fi one while the device is reached over BLE, and next to it
+    /// (as not connected) while a device paired over BLE is offline.
     private var bleSignalLabel: some View {
-        let rssi = device.link.bleRssi
+        let rssi = device.isOnline ? device.link.bleRssi : nil
         return Label {
-            Text("Bluetooth signal: \(rssi?.intValue ?? 0) dBm")
+            Text(rssi.map { "Bluetooth signal: \($0.intValue) dBm" } ?? "Offline")
         } icon: {
             Image(BleSignalLevel.companion.fromRssi(rssi: rssi).imageName)
                 .renderingMode(.template)

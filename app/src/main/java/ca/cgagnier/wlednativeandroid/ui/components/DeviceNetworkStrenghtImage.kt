@@ -31,10 +31,13 @@ internal fun WifiSignalLevel.toIconRes(): Int = when (this) {
     WifiSignalLevel.NONE -> R.drawable.twotone_signal_wifi_0_bar_24
 }
 
-/** The Wi-Fi signal, or the Bluetooth signal while the device is reached over BLE. */
+/**
+ * The Wi-Fi signal, or the Bluetooth signal while the device is reached over BLE. Offline, both are shown as not
+ * connected if the device is paired over BLE.
+ */
 @Composable
 fun deviceNetworkStrengthImage(device: DeviceWithState, modifier: Modifier = Modifier) {
-    if (device.link.transport == DeviceTransport.BLE) {
+    if (device.isOnline && device.link.transport == DeviceTransport.BLE) {
         BleLinkStrengthImage(device.link.bleRssi, modifier)
         return
     }
@@ -73,6 +76,7 @@ fun deviceNetworkStrengthImage(device: DeviceWithState, modifier: Modifier = Mod
                 .offset(y = (-2).dp),
         )
     }
+    if (!device.isOnline && !device.device.bleId.isNullOrEmpty()) BleLinkStrengthImage(rssi = null, modifier)
 }
 
 @Composable
@@ -81,7 +85,10 @@ private fun BleLinkStrengthImage(rssi: Int?, modifier: Modifier = Modifier) {
         positionProvider = rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = {
             PlainTooltip {
-                Text(stringResource(R.string.ble_signal_strength, rssi ?: 0))
+                Text(
+                    rssi?.let { stringResource(R.string.ble_signal_strength, it) }
+                        ?: stringResource(R.string.is_offline),
+                )
             }
         },
         state = rememberTooltipState(),

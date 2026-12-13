@@ -3,6 +3,7 @@ package ca.cgagnier.wlednativeandroid.ui.components
 import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import ca.cgagnier.wlednativeandroid.model.Device
@@ -22,7 +23,6 @@ import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -273,23 +273,30 @@ fun isBlePageHost(host: String?): Boolean = host?.endsWith(BLE_PAGE_HOST_SUFFIX,
 /**
  * The address to load for [device]: [blePageUrl] while it is reached over BLE, otherwise its Wi-Fi address.
  * Changes when the device's connection switches between Wi-Fi and BLE.
+ *
+ * @param displayedUrl The address loaded now, if any: a page loaded over BLE stays when the connection is lost.
  */
 @Composable
-fun rememberDevicePageUrl(device: Device, connectionManager: DeviceConnectionManager): String {
+fun rememberDevicePageUrl(device: Device, connectionManager: DeviceConnectionManager, displayedUrl: String?): String {
     val mac = device.macAddress
-    val transportFlow = remember(connectionManager, mac) {
-        connectionManager.allDevicesWithState
-            .map { devices -> devices.transportOf(mac) }
-            .distinctUntilChanged()
+    val devices = connectionManager.allDevicesWithState.collectAsState()
+    val isOverBle by remember(mac) {
+        derivedStateOf { devices.value.firstOrNull { it.device.macAddress == mac }.isReachedOverBle() }
     }
-    val transport by transportFlow.collectAsState(
-        initial = connectionManager.allDevicesWithState.value.transportOf(mac),
-    )
-    return if (transport == DeviceTransport.BLE) blePageUrl(mac) else device.getDeviceUrl()
+    return devicePageUrl(device, isOverBle, displayedUrl)
 }
 
-private fun List<DeviceWithState>.transportOf(mac: String) =
-    firstOrNull { it.device.macAddress == mac }?.link?.transport
+/** Whether a device is reached over BLE; null when it was, but isn't connected now. */
+internal fun DeviceWithState?.isReachedOverBle(): Boolean? = when {
+    this?.link?.transport != DeviceTransport.BLE -> false
+    isOnline -> true
+    else -> null
+}
+
+internal fun devicePageUrl(device: Device, isOverBle: Boolean?, displayedUrl: String?): String {
+    val bleUrl = blePageUrl(device.macAddress)
+    return if (isOverBle ?: (displayedUrl == bleUrl)) bleUrl else device.getDeviceUrl()
+}
 
 /**
  * What the web view gets for one request of a page loaded over BLE.
@@ -384,7 +391,14 @@ class BlePageLoader(
         var body = content
         if (headers[HttpHeaders.ContentEncoding] == "gzip") body = gunzip(body) ?: return error(STATUS_BAD_GATEWAY)
         val mimeType = headers[HttpHeaders.ContentType]?.substringBefore(';')?.trim()
-            ?: if (path.startsWith("/json")) JSON_TYPE else BINARY_TYPE
+            ?: when {
+                path.startsWith("/json") -> JSON_TYPE
+
+                // The web view would take an error of BINARY_TYPE for a failed download (ERR_INVALID_RESPONSE)
+                status != BleProtocol.STATUS_OK -> TEXT_TYPE
+
+                else -> BINARY_TYPE
+            }
         return BlePageResponse(status, mimeType, body, headers[HttpHeaders.ContentDisposition])
     }
 

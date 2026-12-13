@@ -141,6 +141,11 @@ class BlePageLoaderTest {
     }
 
     @Test
+    fun `an error without a content type is text, not a download`() = runTest {
+        assertEquals("text/plain", loader(null).load("GET", "/settings").mimeType)
+    }
+
+    @Test
     fun `the board's not found is passed on`() = runTest {
         val notFound = BleMessage(BleProtocol.STATUS_NOT_FOUND, ByteArray(0))
 
