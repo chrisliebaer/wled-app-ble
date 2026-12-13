@@ -196,8 +196,8 @@ fun DeviceWebView(
     client.state = state
     client.navigator = navigator
     val bleHttpClient: HttpClient = koinInject(BLE_HTTP_CLIENT)
-    client.blePageLoader = remember(bleHttpClient, device.macAddress) {
-        BlePageLoader(bleHttpClient, device.macAddress)
+    client.blePageLoader = remember(connectionManager, bleHttpClient, device.macAddress) {
+        BlePageLoader(bleHttpClient, device.macAddress, connectionManager.bleUpdates(device.macAddress))
     }
     webViewViewModel.blePageLoader = client.blePageLoader
     chromeClient.state = state

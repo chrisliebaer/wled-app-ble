@@ -5,10 +5,12 @@ import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.service.ble.BleConnection
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlin.time.Duration
 
 /**
@@ -31,6 +33,9 @@ interface DeviceConnection {
 
     /** A BLE scan saw the device's board advertising: it is in range (only a device paired over BLE uses it). */
     fun onBleSeenNearby() = Unit
+
+    /** The board's state and info as it sends them over BLE after every change; nothing without BLE. */
+    val bleUpdates: Flow<BleMessage> get() = emptyFlow()
 
     /**
      * Sends a request line such as `GET /json/eff` over BLE and waits for the answer (see [BleConnection.request]).

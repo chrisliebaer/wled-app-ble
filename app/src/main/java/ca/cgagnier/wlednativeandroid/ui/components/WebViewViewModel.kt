@@ -12,6 +12,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import ca.cgagnier.wlednativeandroid.WebViewHolder
 import ca.cgagnier.wlednativeandroid.model.Device
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
@@ -32,6 +33,7 @@ class WebViewViewModel(private val webViewHolder: WebViewHolder) : ViewModel() {
     @Volatile
     var blePageLoader: BlePageLoader? = null
     private val bleBridge = BlePageBridge()
+    private var bleUpdates: Job? = null
 
     /**
      * Gives pages loaded over BLE (only those: [BLE_BRIDGE_ORIGIN_RULE]) the [BLE_BRIDGE_SCRIPT] and its message
@@ -47,6 +49,13 @@ class WebViewViewModel(private val webViewHolder: WebViewHolder) : ViewModel() {
         val origins = setOf(BLE_BRIDGE_ORIGIN_RULE)
         WebViewCompat.addWebMessageListener(webView, BLE_BRIDGE_NAME, origins) { _, message, _, _, reply ->
             val text = message.data ?: return@addWebMessageListener
+            if (text == BLE_UPDATES_REQUEST) {
+                bleUpdates?.cancel() // Of the page shown before
+                bleUpdates = viewModelScope.launch {
+                    bleBridge.updates(blePageLoader).collect { reply.postMessage(it) }
+                }
+                return@addWebMessageListener
+            }
             // Called on the UI thread: the answer over BLE is waited for in a coroutine, and replied on the UI thread
             viewModelScope.launch {
                 val answer = bleBridge.answer(text, blePageLoader)

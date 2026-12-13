@@ -7,8 +7,12 @@ import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
 import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -117,6 +121,25 @@ class DeviceConnectionManagerBleTest {
         manager.onBleSeenNearby(BLE_ID)
 
         assertEquals(1, factory.createdConnections.getValue(ADDRESS).bleSeenNearbyCount)
+    }
+
+    @Test
+    fun updatesOverBleAreThoseOfTheDevicesConnection() = runTest {
+        val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+        val update = BleMessage(BleProtocol.STATUS_OK, ByteArray(0))
+        val received = async { manager.bleUpdates(MAC).first() }
+        runCurrent()
+
+        factory.createdConnections.getValue(ADDRESS).bleUpdates.emit(update)
+
+        assertSame(update, received.await())
+    }
+
+    @Test
+    fun updatesOverBleOfAnUnknownDeviceAreEmpty() = runTest {
+        val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+
+        assertEquals(emptyList(), manager.bleUpdates("001122334455").toList())
     }
 
     @Test

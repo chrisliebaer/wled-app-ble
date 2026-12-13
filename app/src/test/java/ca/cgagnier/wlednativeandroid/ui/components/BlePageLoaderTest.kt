@@ -58,20 +58,6 @@ class BlePageLoaderTest {
     }
 
     @Test
-    fun `info gets ws -1`() = runTest {
-        val body = loader(json("""{"ver":"0.15.0","ws":1}""")).load("GET", "/json/info").body.decodeToString()
-
-        assertEquals("""{"ver":"0.15.0","ws":-1}""", body)
-    }
-
-    @Test
-    fun `state and info get ws -1 in the info`() = runTest {
-        val body = loader(json("""{"state":{"on":true},"info":{"ws":1}}""")).load("GET", "/json/si").body
-
-        assertEquals("""{"state":{"on":true},"info":{"ws":-1}}""", body.decodeToString())
-    }
-
-    @Test
     fun `other JSON is passed on unchanged`() = runTest {
         assertEquals("""{"ws":1}""", loader(json("""{"ws":1}""")).load("GET", "/json/state").body.decodeToString())
     }
@@ -87,7 +73,7 @@ class BlePageLoaderTest {
     fun `a state change is answered with the board's state and info`() = runTest {
         val response = loader(json("""{"state":{},"info":{}}""")).load("POST", "/json/si", "{}")
 
-        assertEquals("""{"state":{},"info":{"ws":-1}}""", response.body.decodeToString())
+        assertEquals("""{"state":{},"info":{}}""", response.body.decodeToString())
     }
 
     @Test

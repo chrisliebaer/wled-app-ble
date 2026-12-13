@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.service.ble.BleHttpEngine
+import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
@@ -18,11 +19,13 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -45,20 +48,33 @@ const val BLE_BRIDGE_ORIGIN_RULE = "http://*$BLE_PAGE_HOST_SUFFIX"
 /** Name of the message channel the web view adds to BLE pages (`window.wledBle`), see [BLE_BRIDGE_SCRIPT]. */
 const val BLE_BRIDGE_NAME = "wledBle"
 
+/** What [BLE_BRIDGE_SCRIPT] sends to get the board's updates ([BlePageBridge.updates]). */
+const val BLE_UPDATES_REQUEST = """{"updates":true}"""
+
 /**
- * Runs before the page's own scripts on BLE pages: each `fetch()` POST with a text body (the page's state changes,
- * `POST /json/si`) goes to the app over [BLE_BRIDGE_NAME] as `{"id","path","body"}`, because Android's web view gives
- * the app a request's headers but not its body. The app's reply (`{"id","status","type","body"}`, [BlePageBridge])
- * becomes the `fetch()` response. Other requests are left as they are.
+ * Runs before the page's own scripts on BLE pages and connects them to the app over [BLE_BRIDGE_NAME]:
+ * - Each `fetch()` POST with a text body goes to the app as `{"id","path","body"}`, because Android's web view gives
+ *   the app a request's headers but not its body. The app's reply (`{"id","status","type","body"}`, [BlePageBridge])
+ *   becomes the `fetch()` response. Other requests are left as they are.
+ * - The page's WebSocket to the board (`/ws`) becomes a `BleSocket`, because the web view can't pass a WebSocket to
+ *   the app. The board's updates (`{"update"}`) arrive as its messages, and what the page sends is a POST to
+ *   `/json/si`. For "Peek" (`{"lv":true}`), it asks the board for pictures (`/live`), at most 10 per second.
  */
 const val BLE_BRIDGE_SCRIPT = """(() => {
   const bridge = window.$BLE_BRIDGE_NAME;
   if (!bridge) return;
+  const PEEK_INTERVAL = 100, PEEK_RETRY = 1000; // ms
   const fetchOriginal = window.fetch;
+  const WebSocketOriginal = window.WebSocket;
   const waiting = new Map();
   let lastId = 0;
+  let socket = null;
   bridge.onmessage = (event) => {
     const reply = JSON.parse(event.data);
+    if (reply.update !== undefined) {
+      if (socket) socket.emit("message", reply.update);
+      return;
+    }
     const resolve = waiting.get(reply.id);
     if (!resolve) return;
     waiting.delete(reply.id);
@@ -75,11 +91,66 @@ const val BLE_BRIDGE_SCRIPT = """(() => {
       bridge.postMessage(JSON.stringify({id: id, path: target.pathname + target.search, body: options.body}));
     });
   };
+  class BleSocket extends EventTarget {
+    readyState = WebSocketOriginal.CONNECTING;
+    peek = false;
+    peekRunning = false;
+    constructor() {
+      super();
+      socket = this;
+      setTimeout(() => {
+        if (this.readyState !== WebSocketOriginal.CONNECTING) return;
+        this.readyState = WebSocketOriginal.OPEN;
+        bridge.postMessage('$BLE_UPDATES_REQUEST');
+        this.emit("open");
+      });
+    }
+    emit(type, data) {
+      const event = new MessageEvent(type, {data: data});
+      if (this["on" + type]) this["on" + type](event);
+      this.dispatchEvent(event);
+    }
+    async send(text) {
+      const peek = JSON.parse(text).lv;
+      if (peek !== undefined) {
+        this.peek = peek;
+        if (peek) this.runPeek();
+        return;
+      }
+      const response = await window.fetch("/json/si", {method: "POST", body: text});
+      if (response.ok) this.emit("message", await response.text());
+    }
+    close() {
+      if (this.readyState === WebSocketOriginal.CLOSED) return;
+      this.readyState = WebSocketOriginal.CLOSED;
+      if (socket === this) socket = null;
+      this.emit("close");
+    }
+    async runPeek() {
+      if (this.peekRunning) return;
+      this.peekRunning = true;
+      while (this.peek && this.readyState === WebSocketOriginal.OPEN) {
+        const started = performance.now();
+        const response = document.hidden ? null : await fetchOriginal("/live").catch(() => null);
+        const picture = response && response.ok ? await response.arrayBuffer() : null;
+        if (picture && this.peek) this.emit("message", picture);
+        const interval = picture ? PEEK_INTERVAL : PEEK_RETRY;
+        await new Promise((next) => setTimeout(next, interval - (performance.now() - started)));
+      }
+      this.peekRunning = false;
+    }
+  }
+  window.WebSocket = class extends WebSocketOriginal {
+    constructor(url, protocols) {
+      if (new URL(url).hostname === location.hostname) return new BleSocket();
+      super(url, protocols);
+    }
+  };
 })();"""
 
 /**
- * Answers the messages of [BLE_BRIDGE_SCRIPT]: a POST from the page goes to [BlePageLoader.load], and the reply
- * carries the same `id` so the script can match it to its `fetch()`.
+ * The app's side of [BLE_BRIDGE_SCRIPT]: passes the page's POSTs to [BlePageLoader.load], and the board's updates to
+ * the page. A reply carries the same `id` as its message, so the script can match it to its `fetch()`.
  */
 class BlePageBridge {
     /**
@@ -107,6 +178,11 @@ class BlePageBridge {
         }.toString()
         return Reply(text, path, response.status, response.body.size)
     }
+
+    /** The board's updates for the page, after [BLE_UPDATES_REQUEST]: what it would send over its WebSocket. */
+    fun updates(loader: BlePageLoader?): Flow<String> = (loader?.updates ?: emptyFlow())
+        .filter { it.isOk }
+        .map { message -> buildJsonObject { put("update", message.bodyText()) }.toString() }
 }
 
 /** The page address of a device reached over BLE. */
@@ -160,13 +236,18 @@ class BlePageResponse(val status: Int, val mimeType: String, val body: ByteArray
 
 /**
  * Answers the requests of the device page over BLE, through [client]. Gzipped content is unzipped here (the web view
- * doesn't unzip what the app supplies), and `ws` is set to -1 in the info, so the page doesn't try a WebSocket: over
- * BLE there is none. The page's POSTs (state changes, settings) arrive with their body through [BlePageBridge].
+ * doesn't unzip what the app supplies). The page's POSTs (state changes, settings) arrive with their body through
+ * [BlePageBridge].
  *
  * @param client Sends requests over BLE and keeps files ([ca.cgagnier.wlednativeandroid.service.ble.bleHttpClient]).
  * @param mac The device's MAC address.
+ * @property updates The board's state and info after every change, for [BlePageBridge].
  */
-class BlePageLoader(private val client: HttpClient, private val mac: String) {
+class BlePageLoader(
+    private val client: HttpClient,
+    private val mac: String,
+    val updates: Flow<BleMessage> = emptyFlow(),
+) {
 
     /** @param body A POST's body ([BlePageBridge]); the web view's own requests have none. */
     suspend fun load(method: String, path: String, body: String? = null): BlePageResponse = when {
@@ -205,7 +286,6 @@ class BlePageLoader(private val client: HttpClient, private val mac: String) {
         if (status !in ACCEPTED_STATUS) return error(STATUS_BAD_GATEWAY)
         var body = content
         if (encoding == "gzip") body = gunzip(body) ?: return error(STATUS_BAD_GATEWAY)
-        if (status == BleProtocol.STATUS_OK && path in INFO_PATHS) body = withoutWebSocket(body, path)
         val mimeType = type?.substringBefore(';')?.trim()
             ?: if (path.startsWith("/json")) JSON_TYPE else BINARY_TYPE
         return BlePageResponse(status, mimeType, body)
@@ -219,30 +299,9 @@ class BlePageLoader(private val client: HttpClient, private val mac: String) {
         null
     }
 
-    private fun withoutWebSocket(body: ByteArray, path: String): ByteArray {
-        val root = runCatching { Json.parseToJsonElement(body.decodeToString()) }.getOrNull() as? JsonObject
-            ?: return body
-        val patched = if (path == INFO_PATH) {
-            root.withoutWebSocket()
-        } else {
-            val info = root["info"] as? JsonObject ?: return body
-            JsonObject(root + ("info" to info.withoutWebSocket()))
-        }
-        return patched.toString().encodeToByteArray()
-    }
-
-    private fun JsonObject.withoutWebSocket() = JsonObject(this + ("ws" to JsonPrimitive(NO_WEBSOCKET)))
-
     private companion object {
-        const val INFO_PATH = "/json/info"
-        const val STATE_INFO_PATH = "/json/si"
-        val INFO_PATHS = setOf(INFO_PATH, STATE_INFO_PATH)
-
         /** The web view accepts no 1xx/3xx status here. */
         val ACCEPTED_STATUS = (200..299) + (400..599)
-
-        /** What the board reports when it's built without WebSockets; the page then doesn't open one. */
-        const val NO_WEBSOCKET = -1
     }
 }
 

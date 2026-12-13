@@ -3,6 +3,8 @@ package ca.cgagnier.wlednativeandroid.ui.components
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
 import ca.cgagnier.wlednativeandroid.service.ble.bleHttpClient
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -52,5 +54,19 @@ class BlePageBridgeTest {
             "503",
             reply("""{"id":1,"path":"/json/si","body":"{}"}""", withLoader = false)["status"].toString(),
         )
+    }
+
+    @Test
+    fun `the board's updates are passed on as text`() = runTest {
+        val updates = flowOf(BleMessage(BleProtocol.STATUS_OK, """{"state":{}}""".encodeToByteArray()))
+
+        val sent = BlePageBridge().updates(BlePageLoader(client, "aabbccddeeff", updates)).toList()
+
+        assertEquals(listOf("""{"update":"{\"state\":{}}"}"""), sent)
+    }
+
+    @Test
+    fun `without a loader there are no updates`() = runTest {
+        assertEquals(emptyList<String>(), BlePageBridge().updates(null).toList())
     }
 }

@@ -32,9 +32,12 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -647,6 +650,15 @@ class DeviceConnectionManager(
     ): BleMessage? {
         val connection = synchronized(lock) { sessions[mac]?.connection } ?: return null
         return connection.requestOverBle(line, timeout)
+    }
+
+    /**
+     * The updates a device's board sends over BLE (see [DeviceConnection.bleUpdates]), e.g. for its web page.
+     *
+     * @param mac The device's MAC address ([Device.macAddress]).
+     */
+    fun bleUpdates(mac: String): Flow<BleMessage> = flow {
+        synchronized(lock) { sessions[mac]?.connection }?.let { emitAll(it.bleUpdates) }
     }
 
     /**
