@@ -17,6 +17,7 @@ import io.ktor.client.plugins.cache.InvalidCacheStateException
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsBytes
+import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import kotlinx.coroutines.flow.Flow
@@ -248,8 +249,17 @@ fun rememberDevicePageUrl(device: Device, connectionManager: DeviceConnectionMan
 private fun List<DeviceWithState>.transportOf(mac: String) =
     firstOrNull { it.device.macAddress == mac }?.link?.transport
 
-/** What the web view gets for one request of a page loaded over BLE. */
-class BlePageResponse(val status: Int, val mimeType: String, val body: ByteArray = ByteArray(0)) {
+/**
+ * What the web view gets for one request of a page loaded over BLE.
+ *
+ * @property disposition The `Content-Disposition` header: the web view downloads the content instead of showing it.
+ */
+class BlePageResponse(
+    val status: Int,
+    val mimeType: String,
+    val body: ByteArray = ByteArray(0),
+    val disposition: String? = null,
+) {
     val reasonPhrase: String
         get() = REASON_PHRASES[status] ?: "Error"
 
@@ -299,32 +309,20 @@ class BlePageLoader(
             attributes.put(BleHttpEngine.DEVICE_MAC, mac)
             body?.let { setBody(it) }
         }
-        answer(
-            path,
-            response.status.value,
-            response.bodyAsBytes(),
-            type = response.headers[HttpHeaders.ContentType],
-            encoding = response.headers[HttpHeaders.ContentEncoding],
-        )
+        answer(path, response.status.value, response.bodyAsBytes(), response.headers)
     } catch (e: InvalidCacheStateException) {
         Log.w(TAG, "304 for $path, but nothing is kept", e)
         error(STATUS_BAD_GATEWAY)
     }
 
     /** The board's answer to [path] as the web view gets it. */
-    private fun answer(
-        path: String,
-        status: Int,
-        content: ByteArray,
-        type: String? = null,
-        encoding: String? = null,
-    ): BlePageResponse {
+    private fun answer(path: String, status: Int, content: ByteArray, headers: Headers): BlePageResponse {
         if (status !in ACCEPTED_STATUS) return error(STATUS_BAD_GATEWAY)
         var body = content
-        if (encoding == "gzip") body = gunzip(body) ?: return error(STATUS_BAD_GATEWAY)
-        val mimeType = type?.substringBefore(';')?.trim()
+        if (headers[HttpHeaders.ContentEncoding] == "gzip") body = gunzip(body) ?: return error(STATUS_BAD_GATEWAY)
+        val mimeType = headers[HttpHeaders.ContentType]?.substringBefore(';')?.trim()
             ?: if (path.startsWith("/json")) JSON_TYPE else BINARY_TYPE
-        return BlePageResponse(status, mimeType, body)
+        return BlePageResponse(status, mimeType, body, headers[HttpHeaders.ContentDisposition])
     }
 
     private fun error(status: Int) = BlePageResponse(status, TEXT_TYPE)

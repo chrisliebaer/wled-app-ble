@@ -53,6 +53,16 @@ class BlePageLoaderTest {
     }
 
     @Test
+    fun `a download keeps its Content-Disposition`() = runTest {
+        val disposition = "attachment; filename=\"presets.json\""
+        val file = BleMessage(BleProtocol.STATUS_OK, ByteArray(1), mapOf("content-disposition" to disposition))
+
+        val response = loader(file).load("GET", "/edit?func=download&path=%2Fpresets.json")
+
+        assertEquals(disposition, response.disposition)
+    }
+
+    @Test
     fun `JSON without header lines is served as JSON`() = runTest {
         assertEquals("application/json", loader(json("{}")).load("GET", "/json/eff").mimeType)
     }

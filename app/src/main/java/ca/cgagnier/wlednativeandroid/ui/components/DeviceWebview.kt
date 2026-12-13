@@ -35,6 +35,7 @@ import android.provider.MediaStore
 import android.util.Base64
 import android.util.Log
 import android.view.ViewGroup
+import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -97,6 +98,8 @@ import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_CLIENT
 import ca.cgagnier.wlednativeandroid.ui.components.LoadingState.Finished
 import ca.cgagnier.wlednativeandroid.ui.components.LoadingState.Loading
 import io.ktor.client.HttpClient
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -133,6 +136,7 @@ fun DeviceWebView(
     val pageUrl = rememberDevicePageUrl(device, connectionManager)
     navigator.backQueue = webViewViewModel.backQueue
     var showDownloadCompleteToast by remember { mutableStateOf(false) }
+    val downloadScope = rememberCoroutineScope()
 
     // Add this DisposableEffect to prevent memory leaks and crashes on configuration changes.
     DisposableEffect(webView) {
@@ -264,6 +268,7 @@ fun DeviceWebView(
                             onDownloadSuccess = {
                                 showDownloadCompleteToast = true
                             },
+                            bleDownload = BleDownload(client.blePageLoader, downloadScope),
                         )
                     }
                     // it.loadUrl(url)
@@ -347,7 +352,7 @@ class CustomWebViewClient : WebViewClient() {
         val url = request?.url ?: return null
         if (!isBlePageHost(url.host)) return null
         val loader = blePageLoader ?: return null
-        val path = (url.encodedPath?.takeIf { it.isNotEmpty() } ?: "/") + (url.encodedQuery?.let { "?$it" } ?: "")
+        val path = url.pathAndQuery
         // A POST arrives here without its body (405): the page's POSTs go through BlePageBridge instead
         val response = runBlocking { loader.load(request.method, path) }
         Log.d(TAG, "BLE ${request.method} $path: ${response.status}, ${response.body.size} B")
@@ -356,7 +361,7 @@ class CustomWebViewClient : WebViewClient() {
             response.charset,
             response.status,
             response.reasonPhrase,
-            emptyMap(),
+            response.disposition?.let { mapOf(HttpHeaders.ContentDisposition to it) }.orEmpty(),
             ByteArrayInputStream(response.body),
         )
     }
@@ -615,9 +620,13 @@ data class WebViewError(
     val error: WebResourceError,
 )
 
+/** For downloads from pages loaded over BLE: where the files come from, and the scope to wait for them in. */
+class BleDownload(val loader: BlePageLoader?, val scope: CoroutineScope)
+
 /**
  * Download listener for the WebView.
  */
+@Suppress("LongParameterList")
 fun downloadListener(
     device: Device,
     url: String,
@@ -625,6 +634,7 @@ fun downloadListener(
     mimetype: String,
     context: Context,
     onDownloadSuccess: () -> Unit,
+    bleDownload: BleDownload,
 ) {
     // Devices older than Android 10 (API 29) would need special permission handling for
     // MediaStore.Downloads. I decided to not support it for now for simplicity.
@@ -638,6 +648,12 @@ fun downloadListener(
     }
 
     val uri = url.toUri()
+    if (bleDownload.loader != null && isBlePageHost(uri.host)) {
+        bleDownload.scope.launch {
+            if (downloadOverBle(context, bleDownload.loader, uri, contentDisposition, device)) onDownloadSuccess()
+        }
+        return
+    }
 
     when (uri.scheme) {
         "http", "https" -> {
@@ -802,18 +818,7 @@ private fun handleDataUriDownload(
         // Use helper to generate consistent filename
         val fileName = createWledFilename(device, null, null, mimetype)
 
-        // Save using MediaStore
-        val contentValues = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-            put(MediaStore.MediaColumns.MIME_TYPE, mimetype)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-        }
-
-        val resolver = context.contentResolver
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues)
-
-        if (uri != null) {
-            resolver.openOutputStream(uri).use { it?.write(decodedBytes) }
+        if (saveToDownloads(context, fileName, mimetype, decodedBytes)) {
             onSuccess()
         } else {
             Toast.makeText(
@@ -831,6 +836,59 @@ private fun handleDataUriDownload(
         ).show()
     }
 }
+
+/** Saves a file in the phone's Download folder. Returns false if it can't be created there. */
+@RequiresApi(Build.VERSION_CODES.Q)
+private fun saveToDownloads(context: Context, fileName: String, mimetype: String, content: ByteArray): Boolean {
+    val contentValues = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+        put(MediaStore.MediaColumns.MIME_TYPE, mimetype)
+        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+    }
+    val resolver = context.contentResolver
+    val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, contentValues) ?: return false
+    resolver.openOutputStream(uri).use { it?.write(content) }
+    return true
+}
+
+/**
+ * Downloads a file from a page loaded over BLE: Android's [DownloadManager] can't reach the board, so the file comes
+ * through [loader] and is saved here. Returns false (after a message) if that failed.
+ */
+@RequiresApi(Build.VERSION_CODES.Q)
+private suspend fun downloadOverBle(
+    context: Context,
+    loader: BlePageLoader,
+    url: Uri,
+    contentDisposition: String?,
+    device: Device,
+): Boolean {
+    val response = loader.load("GET", url.pathAndQuery)
+    // The type from the name, because the board doesn't send one; with a wrong type, Android changes the extension
+    val name = contentDisposition?.substringAfter("filename=\"", "")?.substringBefore('"').orEmpty()
+        .ifEmpty { url.lastPathSegment.orEmpty() }
+    val mimetype = MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', ""))
+        ?: "application/octet-stream"
+    val error = when {
+        response.status != HttpStatusCode.OK.value -> "${response.status} ${response.reasonPhrase}"
+
+        else -> runCatching {
+            val fileName = createWledFilename(device, url.toString(), contentDisposition.orEmpty(), mimetype)
+            withContext(Dispatchers.IO) { saveToDownloads(context, fileName, mimetype, response.body) }
+        }.fold(
+            onSuccess = { saved -> if (saved) null else context.getString(R.string.file_creation_failed) },
+            onFailure = { e -> e.message ?: "Unknown error" },
+        )
+    }
+    if (error == null) return true
+    Log.e(TAG, "Download over BLE failed: $error")
+    Toast.makeText(context, context.getString(R.string.download_failed, error), Toast.LENGTH_LONG).show()
+    return false
+}
+
+/** The part of an address after the host, as it is requested from the board. */
+private val Uri.pathAndQuery: String
+    get() = (encodedPath?.takeIf { it.isNotEmpty() } ?: "/") + encodedQuery?.let { "?$it" }.orEmpty()
 
 /**
  * Shared helper to generate consistent filenames for WLED exports.
