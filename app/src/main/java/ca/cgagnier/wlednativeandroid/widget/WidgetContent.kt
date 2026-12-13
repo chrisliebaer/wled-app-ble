@@ -43,6 +43,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
 import ca.cgagnier.wlednativeandroid.R
+import ca.cgagnier.wlednativeandroid.model.BleSignalLevel
 import ca.cgagnier.wlednativeandroid.model.WifiSignalLevel
 import ca.cgagnier.wlednativeandroid.ui.components.toIconRes
 import ca.cgagnier.wlednativeandroid.widget.components.ElapsedTimeChronometer
@@ -482,7 +483,11 @@ private fun StatusPill(data: WidgetStateData, horizontalPadding: Dp = STATUS_PIL
 @Composable
 private fun StatusContent(data: WidgetStateData) {
     val context = LocalContext.current
-    val effectiveSignalLevel = if (data.isOnline) data.signalLevel else WifiSignalLevel.OFFLINE
+    val signalIcon = when {
+        !data.isOnline -> WifiSignalLevel.OFFLINE.toIconRes()
+        data.bleRssi != null -> BleSignalLevel.fromRssi(data.bleRssi).toIconRes()
+        else -> data.signalLevel.toIconRes()
+    }
     val iconColor = when {
         !data.isOnline -> GlanceTheme.colors.error
         data.isOn -> GlanceTheme.colors.primary
@@ -503,7 +508,7 @@ private fun StatusContent(data: WidgetStateData) {
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Image(
-            provider = ImageProvider(effectiveSignalLevel.toIconRes()),
+            provider = ImageProvider(signalIcon),
             contentDescription = null,
             modifier = GlanceModifier.size(STATUS_ICON_SIZE),
             colorFilter = ColorFilter.tint(iconColor),

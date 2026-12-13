@@ -6,6 +6,7 @@ import ca.cgagnier.wlednativeandroid.model.wledapi.Leds
 import ca.cgagnier.wlednativeandroid.model.wledapi.Segment
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.model.wledapi.Wifi
+import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketStatus
 import kotlin.test.Test
@@ -195,6 +196,26 @@ class WidgetSnapshotTest {
                 "Unexpected signalLevel for rssi=$rssi",
             )
         }
+    }
+
+    private val broadcast =
+        BleBroadcast(isOn = false, isBusy = false, brightness = 10, color = listOf(255, 0, 0), rssi = -71)
+
+    @Test
+    fun toWidgetSnapshotShowsTheBroadcastOfADeviceInRange() {
+        val device = createDeviceWithState(status = WebsocketStatus.DISCONNECTED).copy(broadcast = broadcast)
+
+        val snapshot = device.toWidgetSnapshot(defaultName = "Default")
+
+        assertEquals(true, snapshot.isOnline)
+        assertEquals(false, snapshot.isOn)
+        assertEquals(-65536, snapshot.color)
+        assertEquals(-71, snapshot.bleRssi)
+    }
+
+    @Test
+    fun toWidgetSnapshotHasNoBleSignalOverWifi() {
+        assertNull(createDeviceWithState(rssi = -50).toWidgetSnapshot(defaultName = "Default").bleRssi)
     }
 
     @Test

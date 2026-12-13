@@ -182,15 +182,10 @@ struct WledDeviceWidgetView: View {
 
     private func statusContent(data: WledWidgetData) -> some View {
         HStack(spacing: 4) {
-            Image(
-                systemName: data.signalLevel.symbolName,
-                variableValue: data.signalLevel.variableValue
-            )
-            .symbolRenderingMode(.hierarchical)
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(statusIconStyle(for: data))
-            .widgetAccentable(!data.isOnline || data.isOn)
-            .accessibilityHidden(true)
+            signalIcon(data: data)
+                .foregroundStyle(statusIconStyle(for: data))
+                .widgetAccentable(!data.isOnline || data.isOn)
+                .accessibilityHidden(true)
 
             if !data.isOnline {
                 Text("Offline")
@@ -201,6 +196,24 @@ struct WledDeviceWidgetView: View {
             }
         }
         .lineLimit(1)
+    }
+
+    @ViewBuilder
+    private func signalIcon(data: WledWidgetData) -> some View {
+        if data.isOnline, let bleRssi = data.bleRssi {
+            Image(BleSignalLevel.companion.fromRssi(rssi: KotlinInt(int: bleRssi)).imageName)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 14, height: 14)
+        } else {
+            Image(
+                systemName: data.signalLevel.symbolName,
+                variableValue: data.signalLevel.variableValue
+            )
+            .symbolRenderingMode(.hierarchical)
+            .font(.caption2.weight(.semibold))
+        }
     }
 
     private func statusIconStyle(for data: WledWidgetData) -> Color {

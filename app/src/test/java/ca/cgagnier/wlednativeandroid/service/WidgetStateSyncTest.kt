@@ -11,6 +11,7 @@ import ca.cgagnier.wlednativeandroid.model.wledapi.Leds
 import ca.cgagnier.wlednativeandroid.model.wledapi.Segment
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.model.wledapi.Wifi
+import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketStatus
 import ca.cgagnier.wlednativeandroid.widget.WledWidgetManager
@@ -165,6 +166,35 @@ class WidgetStateSyncTest {
         val snapshots = mutableListOf<WidgetSnapshot>()
         coVerify(exactly = 2) { widgetManager.updateWidgetsFromSnapshot(context, capture(snapshots)) }
         assertTrue(snapshots.all { it.isOnline })
+    }
+
+    private fun nearby(isOn: Boolean, rssi: Int = -60) =
+        createDeviceWithState(status = WebsocketStatus.DISCONNECTED, hasStateInfo = false).copy(
+            broadcast = BleBroadcast(isOn, isBusy = false, brightness = 128, color = listOf(255, 0, 0), rssi = rssi),
+        )
+
+    @Test
+    fun `a device in Bluetooth range updates its widget without a connection`() = runTest(testDispatcher) {
+        createAndStartSync()
+        devicesFlow.value = listOf(nearby(isOn = true))
+        advanceUntilIdle()
+        devicesFlow.value = listOf(nearby(isOn = false))
+        advanceUntilIdle()
+
+        val snapshots = mutableListOf<WidgetSnapshot>()
+        coVerify(exactly = 2) { widgetManager.updateWidgetsFromSnapshot(context, capture(snapshots)) }
+        assertEquals(listOf(true, false), snapshots.map { it.isOn })
+    }
+
+    @Test
+    fun `a changed Bluetooth signal alone doesn't update the widget`() = runTest(testDispatcher) {
+        createAndStartSync()
+        devicesFlow.value = listOf(nearby(isOn = true, rssi = -60))
+        advanceUntilIdle()
+        devicesFlow.value = listOf(nearby(isOn = true, rssi = -85))
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { widgetManager.updateWidgetsFromSnapshot(context, any()) }
     }
 
     @Test

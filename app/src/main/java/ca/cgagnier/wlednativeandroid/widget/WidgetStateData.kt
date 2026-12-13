@@ -15,6 +15,7 @@ data class WidgetStateData(
     val batteryLevel: Int? = null,
     val signalLevel: WifiSignalLevel = if (isOnline) WifiSignalLevel.GOOD else WifiSignalLevel.OFFLINE,
     val lastUpdated: Long = System.currentTimeMillis(),
+    val bleRssi: Int? = null, // Null over Wi-Fi
     // TODO: Add support for quick actions
     val quickActionsEnabled: Boolean = false,
 ) {
@@ -27,6 +28,7 @@ data class WidgetStateData(
         color = snapshot.color,
         signalLevel = snapshot.signalLevel,
         lastUpdated = snapshot.lastUpdated,
+        bleRssi = snapshot.bleRssi,
     )
 
     companion object {
@@ -39,6 +41,7 @@ data class WidgetStateData(
             color = snapshot.color,
             signalLevel = snapshot.signalLevel,
             lastUpdated = snapshot.lastUpdated,
+            bleRssi = snapshot.bleRssi,
         )
     }
 }

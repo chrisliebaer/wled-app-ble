@@ -20,8 +20,9 @@ private val logger = Logger.withTag(TAG)
 
 /**
  * App-scoped service that observes [DeviceConnectionManager.allDevicesWithState],
- * projects connected devices into [WidgetSnapshot]s, and pushes updates to Glance widgets
- * when visible widget properties change or when the widget timer needs a periodic refresh.
+ * projects devices that are connected or in Bluetooth range into [WidgetSnapshot]s, and pushes
+ * updates to Glance widgets when visible widget properties change or when the widget timer needs
+ * a periodic refresh.
  */
 class WidgetStateSync(
     private val context: Context,
@@ -59,11 +60,12 @@ class WidgetStateSync(
                 }
                 knownMacs.addAll(currentMacs)
 
-                // 2. Update widgets for actively connected devices if snapshot changed or timer expired
+                // 2. Update widgets for devices connected or in Bluetooth range if snapshot changed or timer expired
                 val now = timeProvider()
                 for (device in devices) {
                     val mac = device.device.macAddress
-                    if (!device.isOnline || device.stateInfo == null) {
+                    val isStateCurrent = device.isNearby || (device.isOnline && device.stateInfo != null)
+                    if (!isStateCurrent) {
                         // Evict cached snapshot so reconnecting will always push a fresh update and timer reset,
                         // without marking widgets offline when WebSockets pause or briefly reconnect.
                         lastSnapshots.remove(mac)
@@ -100,7 +102,9 @@ class WidgetStateSync(
         a.name != b.name ||
         a.address != b.address ||
         a.isOnline != b.isOnline ||
-        a.signalLevel != b.signalLevel
+        a.signalLevel != b.signalLevel ||
+        // The BLE signal itself changes all the time: it is only updated along with the rest
+        a.isOverBle != b.isOverBle
 
     fun stop() {
         syncJob?.cancel()
@@ -108,3 +112,5 @@ class WidgetStateSync(
         lastSnapshots.clear()
     }
 }
+
+private val WidgetSnapshot.isOverBle: Boolean get() = bleRssi != null

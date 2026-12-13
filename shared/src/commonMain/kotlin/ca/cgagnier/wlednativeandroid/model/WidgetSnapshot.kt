@@ -8,6 +8,9 @@ import kotlinx.serialization.Serializable
 /**
  * Platform-agnostic, lightweight projection of a device's essential state
  * consumed by home screen widgets and glanceables.
+ *
+ * @property isOnline The state is current: the device is connected, or broadcasts it over BLE.
+ * @property bleRssi The BLE signal in dBm while the device is reached over BLE; null over Wi-Fi.
  */
 @Serializable
 data class WidgetSnapshot(
@@ -20,6 +23,7 @@ data class WidgetSnapshot(
     val brightness: Int? = null,
     val signalLevel: WifiSignalLevel = if (isOnline) WifiSignalLevel.GOOD else WifiSignalLevel.OFFLINE,
     val lastUpdated: Long = 0L,
+    val bleRssi: Int? = null,
 )
 
 /**
@@ -33,15 +37,15 @@ fun DeviceWithState.toWidgetSnapshot(
     device = device,
     targetAddress = device.address,
     defaultName = defaultName,
-    state = stateInfo?.state,
-    isOnline = isOnline,
+    state = state,
+    isOnline = isOnline || isNearby,
     fallbackColor = fallbackColor,
     fallbackSignalLevel = WifiSignalLevel.fromRssi(
         rssi = stateInfo?.info?.wifi?.rssi,
         isOnline = isOnline,
     ),
     now = now,
-)
+).copy(bleRssi = bleRssi)
 
 /**
  * Resolves the display name for a [Device] following the hierarchy:

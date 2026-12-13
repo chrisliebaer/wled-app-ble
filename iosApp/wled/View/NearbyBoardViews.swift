@@ -1,20 +1,6 @@
 import Shared
 import SwiftUI
 
-extension BleSignalLevel {
-    /// Asset name of the Bluetooth signal icon (same artwork as Android's `twotone_signal_ble_*`).
-    var imageName: String {
-        switch self {
-        case .noConnection: "ble_signal_no_connection"
-        case .bars0: "ble_signal_0_bar"
-        case .bars1: "ble_signal_1_bar"
-        case .bars2: "ble_signal_2_bar"
-        case .bars3: "ble_signal_3_bar"
-        case .bars4: "ble_signal_4_bar"
-        }
-    }
-}
-
 extension NearbyBleBoard {
     var displayName: String {
         name ?? String(localized: "WLED (Bluetooth)")

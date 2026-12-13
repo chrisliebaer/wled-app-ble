@@ -70,7 +70,7 @@ struct WledWidgetSnapshotStore: Sendable {
         var shouldReload = false
         for device in devices {
             let mac = device.device.macAddress
-            if device.isOnline, device.stateInfo != nil {
+            if device.isNearby || (device.isOnline && device.stateInfo != nil) {
                 let next = WledWidgetData(
                     snapshot: device.toWidgetSnapshot(
                         defaultName: Device.defaultDisplayName,
