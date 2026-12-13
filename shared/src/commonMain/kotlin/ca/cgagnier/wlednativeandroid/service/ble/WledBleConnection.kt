@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -19,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.concurrent.Volatile
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -42,6 +44,12 @@ internal class WledBleConnection(
     /** Everything that belongs to one connection; replaced on every [connect]. */
     private class Session(val link: BleLink, val job: Job) {
         val answers = Channel<BleMessage>(Channel.UNLIMITED)
+
+        /** Waits after each request, then sets the connection back to its normal speed. */
+        var slowDown: Job? = null
+
+        @Volatile
+        var isFast = false
     }
 
     private val _status = MutableStateFlow(BleStatus.DISCONNECTED)
@@ -165,9 +173,28 @@ internal class WledBleConnection(
         val current = session ?: return null
         // Drop an answer that arrived after an earlier request timed out
         while (current.answers.tryReceive().isSuccess) Unit
-        val sent = requestWrites(data).all { write(it) }
-        if (!sent) return null
-        withTimeoutOrNull(timeout) { current.answers.receive() }
+        current.slowDown?.cancel()
+        if (!current.isFast) setFast(current, true)
+        try {
+            val sent = requestWrites(data).all { write(it) }
+            if (sent) withTimeoutOrNull(timeout) { current.answers.receive() } else null
+        } finally {
+            current.slowDown = CoroutineScope(scope.coroutineContext + current.job).launch {
+                delay(SLOW_DOWN_DELAY)
+                setFast(current, false)
+            }
+        }
+    }
+
+    /** Faster while there are requests: each one takes several round trips. Costs battery, so not all the time. */
+    private fun setFast(session: Session, fast: Boolean) {
+        session.isFast = fast
+        try {
+            session.link.setFast(fast)
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            // Bluetooth boundary: only the speed is affected
+            logger.w(e) { "Changing the speed of $bleId failed" }
+        }
     }
 
     /**
@@ -227,5 +254,11 @@ internal class WledBleConnection(
     companion object {
         val DEFAULT_CONNECT_TIMEOUT: Duration = 30.seconds
         private const val SI_BUFFER = 8
+
+        /**
+         * The switch takes a few hundred milliseconds, so not between the requests of a page that is loading. "Peek"
+         * asks for a picture at least every second, so the connection stays fast while it is on.
+         */
+        private val SLOW_DOWN_DELAY = 3.seconds
     }
 }

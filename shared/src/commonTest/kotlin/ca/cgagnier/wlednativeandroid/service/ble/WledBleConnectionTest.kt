@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -182,6 +183,39 @@ class WledBleConnectionTest {
         link.writeFailure = IllegalStateException("gone")
 
         assertNull(connection.request("GET /json/info"))
+    }
+
+    @Test
+    fun theConnectionIsFastDuringARequestAndForAMomentAfter() = runTest {
+        answerRequestsWith("{}")
+        connected().request("GET /json/si")
+        assertEquals(listOf(true), link.speeds)
+
+        advanceTimeBy(4.seconds)
+
+        assertEquals(listOf(true, false), link.speeds)
+    }
+
+    @Test
+    fun theConnectionStaysFastWhilePeekAsksForPictures() = runTest {
+        answerRequestsWith("L")
+        val connection = connected()
+
+        repeat(20) {
+            connection.request("GET /live")
+            advanceTimeBy(1.seconds) // The longest time between two pictures
+        }
+
+        assertEquals(listOf(true), link.speeds)
+    }
+
+    @Test
+    fun theConnectionSlowsDownAfterARequestWithoutAnAnswer() = runTest {
+        connected().request("GET /json/si", timeout = 1.seconds)
+
+        advanceTimeBy(4.seconds)
+
+        assertEquals(listOf(true, false), link.speeds)
     }
 
     @Test

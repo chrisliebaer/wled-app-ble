@@ -1,5 +1,7 @@
 package ca.cgagnier.wlednativeandroid.service.ble
 
+import com.juul.kable.AndroidPeripheral
+import com.juul.kable.AndroidPeripheral.Priority
 import com.juul.kable.GattStatusException
 import com.juul.kable.Peripheral
 import com.juul.kable.toIdentifier
@@ -7,6 +9,10 @@ import com.juul.kable.toIdentifier
 internal actual fun createBlePeripheral(bleId: String): Peripheral = Peripheral(bleId.toIdentifier()) {
     // Renegotiated on every connection; without it the link runs at 23 bytes
     mtu = BleProtocol.PREFERRED_MTU
+}
+
+internal actual fun Peripheral.setFast(fast: Boolean) {
+    (this as AndroidPeripheral).requestConnectionPriority(if (fast) Priority.High else Priority.Balanced)
 }
 
 // android.bluetooth.BluetoothGatt statuses; GATT_AUTH_FAIL is hidden in the SDK

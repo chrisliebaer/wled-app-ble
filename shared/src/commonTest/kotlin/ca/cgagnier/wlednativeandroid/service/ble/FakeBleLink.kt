@@ -50,6 +50,13 @@ internal class FakeBleLink : BleLink {
         onWrite(characteristicUuid, text)
     }
 
+    /** The calls of [setFast]. */
+    val speeds = mutableListOf<Boolean>()
+
+    override fun setFast(fast: Boolean) {
+        speeds += fast
+    }
+
     override suspend fun disconnect() {
         connected.value = false
     }

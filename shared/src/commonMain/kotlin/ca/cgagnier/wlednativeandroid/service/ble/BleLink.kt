@@ -21,6 +21,12 @@ internal interface BleLink {
     /** Write with response. @throws BleNotPairedException when the board refuses encrypted access. */
     suspend fun write(characteristicUuid: String, data: ByteArray)
 
+    /**
+     * Asks for more frequent exchanges with the board: shorter round trips, but more battery use. Does nothing where
+     * the phone decides by itself (iOS).
+     */
+    fun setFast(fast: Boolean)
+
     suspend fun disconnect()
 
     /** Reads the signal strength of the connected link, in dBm. */

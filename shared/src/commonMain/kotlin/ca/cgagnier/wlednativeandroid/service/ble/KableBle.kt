@@ -19,6 +19,9 @@ import kotlin.uuid.Uuid
  */
 internal expect fun createBlePeripheral(bleId: String): Peripheral
 
+/** See [BleLink.setFast]. */
+internal expect fun Peripheral.setFast(fast: Boolean)
+
 /** True when [this] (or one of its causes) means the board refused encrypted access: no bond with this phone. */
 internal expect fun Throwable.isBleAuthFailure(): Boolean
 
@@ -51,6 +54,8 @@ internal class KableBleLink(private val peripheral: Peripheral) : BleLink {
     override suspend fun write(characteristicUuid: String, data: ByteArray) {
         mapAuthFailure { peripheral.write(characteristic(characteristicUuid), data, WriteType.WithResponse) }
     }
+
+    override fun setFast(fast: Boolean) = peripheral.setFast(fast)
 
     override suspend fun disconnect() = peripheral.disconnect()
 
