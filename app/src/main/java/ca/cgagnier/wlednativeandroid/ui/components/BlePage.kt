@@ -159,7 +159,8 @@ class BlePageResponse(val status: Int, val mimeType: String, val body: ByteArray
  * Answers the device page's requests over BLE: sends `GET <path>` with [request] and turns the board's answer into
  * a [BlePageResponse]. Gzipped content is unzipped here (the web view doesn't unzip what the app supplies), and
  * `ws` is set to -1 in the info, so the page doesn't try a WebSocket: over BLE there is none. The page's state
- * changes (`POST /json/si`) arrive with their body through [BlePageBridge] and go to [apply].
+ * changes (`POST /json/si`) arrive with their body through [BlePageBridge] and go to [apply]; the settings PIN
+ * (`POST /json/cfg`) goes to [request], with the body on the line after the request line.
  *
  * @param apply Applies a state patch over BLE; the board's state and info afterwards, or null without an answer.
  * @param request Sends a request line over BLE; null when there is no answer (BLE dropped, timeout).
@@ -172,17 +173,21 @@ class BlePageLoader(
     /** @param body A POST's body ([BlePageBridge]); the web view's own requests have none. */
     suspend fun load(method: String, path: String, body: String? = null): BlePageResponse = when {
         method.equals("GET", ignoreCase = true) -> answer(request("GET $path"), path)
-
-        // Over HTTP, other paths take POSTs too; the page only posts here when it has no WebSocket
-        method.equals("POST", ignoreCase = true) && path == STATE_INFO_PATH -> post(body, path)
-
+        method.equals("POST", ignoreCase = true) -> post(path, body)
         else -> error(BleProtocol.STATUS_METHOD_NOT_ALLOWED)
     }
 
-    private suspend fun post(patch: String?, path: String): BlePageResponse = when {
-        patch == null -> error(BleProtocol.STATUS_BAD_REQUEST)
-        patch.encodeToByteArray().size > BleProtocol.MAX_WRITE_LENGTH -> error(STATUS_PAYLOAD_TOO_LARGE)
-        else -> answer(apply(patch), path)
+    /** Over HTTP, other paths take POSTs too; over BLE, the board only takes state changes and the settings PIN. */
+    private suspend fun post(path: String, body: String?): BlePageResponse {
+        val isState = path == STATE_INFO_PATH
+        val write = if (isState) body.orEmpty() else "POST $path\n$body"
+        return when {
+            !isState && path != CONFIG_PATH -> error(BleProtocol.STATUS_METHOD_NOT_ALLOWED)
+            body == null -> error(BleProtocol.STATUS_BAD_REQUEST)
+            write.encodeToByteArray().size > BleProtocol.MAX_WRITE_LENGTH -> error(STATUS_PAYLOAD_TOO_LARGE)
+            isState -> answer(apply(write), path)
+            else -> answer(request(write), path)
+        }
     }
 
     /** The board's answer to [path] as the web view gets it. */
@@ -223,6 +228,7 @@ class BlePageLoader(
     private companion object {
         const val INFO_PATH = "/json/info"
         const val STATE_INFO_PATH = "/json/si"
+        const val CONFIG_PATH = "/json/cfg"
         val INFO_PATHS = setOf(INFO_PATH, STATE_INFO_PATH)
         val ACCEPTED_STATUS = (200..299) + (400..599)
 

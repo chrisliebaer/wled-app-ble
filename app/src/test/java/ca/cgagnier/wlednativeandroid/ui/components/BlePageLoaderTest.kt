@@ -107,6 +107,27 @@ class BlePageLoaderTest {
     }
 
     @Test
+    fun `the settings PIN is sent with its body on the next line`() = runTest {
+        loader(json("{}")).load("POST", "/json/cfg", """{"pin":"1234","sv":false}""")
+
+        assertEquals(listOf("POST /json/cfg\n{\"pin\":\"1234\",\"sv\":false}"), sent)
+    }
+
+    @Test
+    fun `a rejected settings PIN is passed on`() = runTest {
+        val unauthorized = BleMessage(401, ByteArray(0))
+
+        assertEquals(401, loader(unauthorized).load("POST", "/json/cfg", """{"pin":"0000"}""").status)
+    }
+
+    @Test
+    fun `settings too long for one BLE write are refused`() = runTest {
+        val response = loader(json("{}")).load("POST", "/json/cfg", "a".repeat(BleProtocol.MAX_WRITE_LENGTH))
+
+        assertEquals(413 to emptyList<String>(), response.status to sent)
+    }
+
+    @Test
     fun `a POST elsewhere is refused without asking the board`() = runTest {
         val response = loader(json("{}")).load("POST", "/upload", "x")
 
