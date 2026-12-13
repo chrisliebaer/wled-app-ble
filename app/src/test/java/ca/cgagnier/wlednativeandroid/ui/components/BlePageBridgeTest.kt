@@ -12,11 +12,12 @@ import org.junit.jupiter.api.Test
 
 class BlePageBridgeTest {
 
-    private val applied = mutableListOf<String>()
-    private val loader = BlePageLoader(bleHttpClient { _, _ -> null }, "aabbccddeeff") { patch ->
-        applied += patch
+    private val sent = mutableListOf<String>()
+    private val client = bleHttpClient { _, line ->
+        sent += line
         BleMessage(BleProtocol.STATUS_OK, """{"state":{}}""".encodeToByteArray())
     }
+    private val loader = BlePageLoader(client, "aabbccddeeff")
 
     private suspend fun reply(message: String, withLoader: Boolean = true): JsonObject =
         Json.parseToJsonElement(BlePageBridge().answer(message, loader.takeIf { withLoader }).text).jsonObject
@@ -25,7 +26,7 @@ class BlePageBridgeTest {
     fun `a POST's body goes to the loader`() = runTest {
         reply("""{"id":1,"path":"/json/si","body":"{\"on\":true}"}""")
 
-        assertEquals(listOf("""{"on":true}"""), applied)
+        assertEquals(listOf("POST /json/si\n{\"on\":true}"), sent)
     }
 
     @Test

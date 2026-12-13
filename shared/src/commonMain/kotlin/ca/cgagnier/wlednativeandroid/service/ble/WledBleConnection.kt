@@ -91,7 +91,7 @@ internal class WledBleConnection(
         null
     }
 
-    /** Starts the notification readers, connects, then asks for the current state and info. False on timeout. */
+    /** Starts the notification readers and connects. False on timeout. */
     private suspend fun open(session: Session): Boolean {
         val sessionScope = CoroutineScope(scope.coroutineContext + session.job)
         val siSubscribed = CompletableDeferred<Unit>()
@@ -115,7 +115,8 @@ internal class WledBleConnection(
             logger.w { "Connecting to $bleId timed out" }
             return false
         }
-        session.link.write(BleProtocol.SI_CHARACTERISTIC_UUID, BleProtocol.SI_REQUEST.encodeToByteArray())
+        // The board ignores a chunk that belongs to no message, but only a paired phone is allowed to write it
+        session.link.write(BleProtocol.REQUEST_CHARACTERISTIC_UUID, byteArrayOf(0))
         return true
     }
 
@@ -160,14 +161,11 @@ internal class WledBleConnection(
         }
     }
 
-    override suspend fun writeSi(json: String): Boolean =
-        write(BleProtocol.SI_CHARACTERISTIC_UUID, json.encodeToByteArray())
-
     override suspend fun request(line: String, timeout: Duration): BleMessage? = requestMutex.withLock {
         val current = session ?: return null
         // Drop an answer that arrived after an earlier request timed out
         while (current.answers.tryReceive().isSuccess) Unit
-        val sent = requestWrites(line).all { write(BleProtocol.REQUEST_CHARACTERISTIC_UUID, it) }
+        val sent = requestWrites(line).all { write(it) }
         if (!sent) return null
         withTimeoutOrNull(timeout) { current.answers.receive() }
     }
@@ -190,21 +188,17 @@ internal class WledBleConnection(
         }
     }
 
-    private suspend fun write(characteristicUuid: String, data: ByteArray): Boolean {
+    private suspend fun write(data: ByteArray): Boolean {
         val current = session
         if (current == null || _status.value != BleStatus.CONNECTED) return false
-        if (data.size > BleProtocol.MAX_WRITE_LENGTH) {
-            logger.w { "Not sent: ${data.size} bytes is over ${BleProtocol.MAX_WRITE_LENGTH}" }
-            return false
-        }
         return try {
-            current.link.write(characteristicUuid, data)
+            current.link.write(BleProtocol.REQUEST_CHARACTERISTIC_UUID, data)
             true
         } catch (e: CancellationException) {
             throw e
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             // Bluetooth boundary: a failed write is reported to the caller as false
-            logger.w(e) { "Write to $characteristicUuid failed" }
+            logger.w(e) { "Writing a request to $bleId failed" }
             false
         }
     }

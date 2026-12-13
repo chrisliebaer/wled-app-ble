@@ -27,18 +27,14 @@ internal class FakeBleConnection(
 
     override val siMessages = MutableSharedFlow<BleMessage>()
     var rssi: Int? = -62
-    val writtenSi = mutableListOf<String>()
-
-    override suspend fun writeSi(json: String): Boolean {
-        if (status.value != BleStatus.CONNECTED) return false
-        writtenSi += json
-        return true
-    }
+    val requests = mutableListOf<String>()
 
     override suspend fun rssi(): Int? = rssi.takeIf { status.value == BleStatus.CONNECTED }
 
-    override suspend fun request(line: String, timeout: Duration): BleMessage? =
-        answers[line].takeIf { status.value == BleStatus.CONNECTED }
+    override suspend fun request(line: String, timeout: Duration): BleMessage? {
+        requests += line
+        return answers[line].takeIf { status.value == BleStatus.CONNECTED }
+    }
 
     override suspend fun disconnect() {
         disconnectCalls++

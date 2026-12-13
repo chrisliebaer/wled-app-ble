@@ -14,17 +14,13 @@ import java.util.zip.GZIPOutputStream
 class BlePageLoaderTest {
 
     private val sent = mutableListOf<String>()
-    private val applied = mutableListOf<String>()
 
     private fun loader(answer: BleMessage?): BlePageLoader {
         val client = bleHttpClient { _, line ->
             sent += line
             answer
         }
-        return BlePageLoader(client, "aabbccddeeff") { patch ->
-            applied += patch
-            answer
-        }
+        return BlePageLoader(client, "aabbccddeeff")
     }
 
     private fun json(text: String) = BleMessage(BleProtocol.STATUS_OK, text.encodeToByteArray())
@@ -84,7 +80,7 @@ class BlePageLoaderTest {
     fun `a state change is applied with its body`() = runTest {
         loader(json("{}")).load("POST", "/json/si", """{"on":true}""")
 
-        assertEquals(listOf("""{"on":true}"""), applied)
+        assertEquals(listOf("POST /json/si\n{\"on\":true}"), sent)
     }
 
     @Test
@@ -102,10 +98,12 @@ class BlePageLoaderTest {
     }
 
     @Test
-    fun `a state change too long for one BLE write is refused`() = runTest {
-        val response = loader(json("{}")).load("POST", "/json/si", "a".repeat(BleProtocol.MAX_WRITE_LENGTH + 1))
+    fun `a state change can be longer than one BLE write`() = runTest {
+        val preset = "a".repeat(BleProtocol.MAX_WRITE_LENGTH * 3)
 
-        assertEquals(413 to emptyList<String>(), response.status to applied)
+        loader(json("{}")).load("POST", "/json/si", preset)
+
+        assertEquals(listOf("POST /json/si\n$preset"), sent)
     }
 
     @Test
@@ -132,10 +130,10 @@ class BlePageLoaderTest {
     }
 
     @Test
-    fun `a POST elsewhere is refused without asking the board`() = runTest {
-        val response = loader(json("{}")).load("POST", "/upload", "x")
+    fun `a method the board doesn't take is refused without asking it`() = runTest {
+        val response = loader(json("{}")).load("PUT", "/json/si", "x")
 
-        assertEquals(BleProtocol.STATUS_METHOD_NOT_ALLOWED to emptyList<String>(), response.status to applied)
+        assertEquals(BleProtocol.STATUS_METHOD_NOT_ALLOWED to emptyList<String>(), response.status to sent)
     }
 
     @Test

@@ -9,7 +9,6 @@ import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
@@ -183,35 +182,6 @@ class WifiOrBleConnectionTest {
     }
 
     @Test
-    fun aPatchOverBleIsWrittenToTheBoard() = runTest {
-        val connection = connectedOverBle()
-        backgroundScope.launch { connection.applyOverBle(PATCH) }
-        runCurrent()
-
-        assertEquals(listOf(PATCH), ble.writtenSi)
-    }
-
-    @Test
-    fun aPatchOverBleIsAnsweredWithTheBoardsNextPush() = runTest {
-        val connection = connectedOverBle()
-        val answer = async { connection.applyOverBle(PATCH) }
-        runCurrent()
-        val push = BleMessage(BleProtocol.STATUS_OK, encode(stateInfo).encodeToByteArray())
-
-        ble.siMessages.emit(push)
-        runCurrent()
-
-        assertSame(push, answer.await())
-    }
-
-    @Test
-    fun withoutBleConnectedAPatchGetsNoAnswer() = runTest {
-        val connection = connection()
-
-        assertNull(connection.applyOverBle(PATCH))
-    }
-
-    @Test
     fun withoutBleConnectedRequestsOverBleGetNoAnswer() = runTest {
         val connection = connection()
 
@@ -245,9 +215,19 @@ class WifiOrBleConnectionTest {
     @Test
     fun overBleStatesAreWrittenToTheBoard() = runTest {
         val connection = connectedOverBle()
+        val request = "POST /json/si\n{\"on\":true}"
+        ble.answers += request to BleMessage(BleProtocol.STATUS_OK, ByteArray(0))
 
         assertTrue(connection.sendState(State(isOn = true)))
-        assertEquals(listOf("""{"on":true}"""), ble.writtenSi)
+        assertEquals(request, ble.requests.last())
+    }
+
+    @Test
+    fun aStateTheBoardRefusesIsReportedAsNotSent() = runTest {
+        val connection = connectedOverBle()
+        ble.answers += "POST /json/si\n{\"on\":true}" to BleMessage(BleProtocol.STATUS_BUSY, ByteArray(0))
+
+        assertFalse(connection.sendState(State(isOn = true)))
     }
 
     @Test

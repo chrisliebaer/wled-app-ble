@@ -120,15 +120,6 @@ class DeviceConnectionManagerBleTest {
     }
 
     @Test
-    fun patchesOverBleReachTheDevicesConnection() = runTest {
-        val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
-        val answer = BleMessage(BleProtocol.STATUS_OK, "{}".encodeToByteArray())
-        factory.createdConnections.getValue(ADDRESS).bleAnswer = answer
-
-        assertSame(answer, manager.applyOverBle(MAC, """{"on":true}"""))
-    }
-
-    @Test
     fun requestsOverBleForAnUnknownDeviceGetNoAnswer() = runTest {
         val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
 

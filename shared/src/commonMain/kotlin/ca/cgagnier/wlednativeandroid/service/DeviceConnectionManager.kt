@@ -650,21 +650,6 @@ class DeviceConnectionManager(
     }
 
     /**
-     * Applies a state patch to a device over BLE (see [DeviceConnection.applyOverBle]), e.g. for its web page.
-     *
-     * @param mac The device's MAC address ([Device.macAddress]).
-     * @return the board's state and info afterwards, or null when the device isn't known or isn't connected over BLE.
-     */
-    suspend fun applyOverBle(
-        mac: String,
-        patch: String,
-        timeout: Duration = BleConnection.DEFAULT_REQUEST_TIMEOUT,
-    ): BleMessage? {
-        val connection = synchronized(lock) { sessions[mac]?.connection } ?: return null
-        return connection.applyOverBle(patch, timeout)
-    }
-
-    /**
      * For tests and previews: sets a device's state, and stops applying what its connection reports (which
      * would otherwise overwrite it, e.g. a connection's first "disconnected" arriving after this call).
      */

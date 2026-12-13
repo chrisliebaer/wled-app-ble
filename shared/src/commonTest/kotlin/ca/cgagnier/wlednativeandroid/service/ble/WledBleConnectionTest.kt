@@ -8,7 +8,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -56,10 +55,10 @@ class WledBleConnectionTest {
     }
 
     @Test
-    fun connectAsksForTheCurrentState() = runTest {
+    fun connectChecksThatTheBoardAcceptsWrites() = runTest {
         connected()
 
-        assertEquals(listOf(BleProtocol.SI_CHARACTERISTIC_UUID to BleProtocol.SI_REQUEST), link.writes)
+        assertEquals(listOf(BleProtocol.REQUEST_CHARACTERISTIC_UUID to "\u0000"), link.writes)
     }
 
     @Test
@@ -70,7 +69,7 @@ class WledBleConnectionTest {
     }
 
     @Test
-    fun connectReturnsNotPairedWhenAskingForTheStateIsRefused() = runTest {
+    fun connectReturnsNotPairedWhenWritingIsRefused() = runTest {
         link.writeFailure = BleNotPairedException()
 
         assertEquals(BleStatus.NOT_PAIRED, connection(backgroundScope).connect())
@@ -178,6 +177,14 @@ class WledBleConnectionTest {
     }
 
     @Test
+    fun requestReturnsNullWhenTheWriteFails() = runTest {
+        val connection = connected()
+        link.writeFailure = IllegalStateException("gone")
+
+        assertNull(connection.request("GET /json/info"))
+    }
+
+    @Test
     fun requestReturnsNullWhenNotConnected() = runTest {
         assertNull(connection(backgroundScope).request("GET /json/info"))
     }
@@ -191,35 +198,6 @@ class WledBleConnectionTest {
         answerRequestsWith("info")
 
         assertEquals("info", connection.request("GET /json/info")?.bodyText())
-    }
-
-    @Test
-    fun writeSiSendsThePatch() = runTest {
-        val connection = connected()
-
-        assertTrue(connection.writeSi("""{"on":false}"""))
-        assertEquals(BleProtocol.SI_CHARACTERISTIC_UUID to """{"on":false}""", link.writes.last())
-    }
-
-    @Test
-    fun writeSiRefusesPatchesOverTheWriteLimit() = runTest {
-        val connection = connected()
-
-        assertFalse(connection.writeSi("x".repeat(BleProtocol.MAX_WRITE_LENGTH + 1)))
-        assertEquals(1, link.writes.size) // only the state request from connect()
-    }
-
-    @Test
-    fun writeSiReturnsFalseWhenTheWriteFails() = runTest {
-        val connection = connected()
-        link.writeFailure = IllegalStateException("GATT error")
-
-        assertFalse(connection.writeSi("""{"on":false}"""))
-    }
-
-    @Test
-    fun writeSiReturnsFalseWhenNotConnected() = runTest {
-        assertFalse(connection(backgroundScope).writeSi("""{"on":false}"""))
     }
 
     @Test

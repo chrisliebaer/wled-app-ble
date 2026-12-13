@@ -11,11 +11,9 @@ import ca.cgagnier.wlednativeandroid.shared.SynchronizedObject
 import ca.cgagnier.wlednativeandroid.shared.synchronized
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -32,7 +30,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -185,7 +182,8 @@ class WifiOrBleConnection(
     override suspend fun sendState(state: State): Boolean {
         if (wifi != null && wifi.status.value == WebsocketStatus.CONNECTED) return wifi.sendState(state)
         if (ble != null && bleStatus.value == WebsocketStatus.CONNECTED) {
-            return ble.writeSi(json.encodeToString(State.serializer(), state))
+            val patch = json.encodeToString(State.serializer(), state)
+            return ble.request("$STATE_PATCH_REQUEST\n$patch")?.isOk == true
         }
         return wifi?.sendState(state) ?: false
     }
@@ -199,18 +197,6 @@ class WifiOrBleConnection(
     override suspend fun requestOverBle(line: String, timeout: Duration): BleMessage? {
         if (ble == null || bleStatus.value != WebsocketStatus.CONNECTED) return null
         return ble.request(line, timeout)
-    }
-
-    override suspend fun applyOverBle(patch: String, timeout: Duration): BleMessage? {
-        if (ble == null || bleStatus.value != WebsocketStatus.CONNECTED) return null
-        return coroutineScope {
-            // Listening before the write: the push may arrive before writeSi() returns
-            val push = async(start = CoroutineStart.UNDISPATCHED) {
-                withTimeoutOrNull(timeout) { ble.siMessages.first() }
-            }
-            if (!ble.writeSi(patch)) push.cancel()
-            if (push.isCancelled) null else push.await()
-        }
     }
 
     /** @param automatic Not asked for by [connect]: skipped while the board needs pairing again. */
@@ -311,6 +297,7 @@ class WifiOrBleConnection(
 
     private companion object {
         const val STATE_INFO_REQUEST = "GET /json/si"
+        const val STATE_PATCH_REQUEST = "POST /json/si"
         const val STATE_BUFFER = 8
 
         fun combinedStatus(wifi: WebsocketStatus, ble: WebsocketStatus): WebsocketStatus = when {

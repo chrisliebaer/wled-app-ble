@@ -50,25 +50,21 @@ interface BleConnection {
     val status: StateFlow<BleStatus>
 
     /**
-     * Complete SI messages (`{"state","info"}`): the answer to [BleProtocol.SI_REQUEST] and a push after every
-     * change.
+     * Complete SI messages (`{"state","info"}`), pushed after every change. Ask for the current ones with [request].
      */
     val siMessages: SharedFlow<BleMessage>
 
     /**
-     * Connects, requests [BleProtocol.PREFERRED_MTU] (Android), subscribes to SI and Request, then writes
-     * [BleProtocol.SI_REQUEST] so the current state and info arrive on [siMessages].
+     * Connects, requests [BleProtocol.PREFERRED_MTU] (Android) and subscribes to SI and Request.
      * The first time, subscribing makes the phone pair (the board must be in its pairing window).
      *
      * @return the resulting status: [BleStatus.CONNECTED], [BleStatus.NOT_PAIRED] or [BleStatus.DISCONNECTED].
      */
     suspend fun connect(): BleStatus
 
-    /** Writes a `/json/state` patch (at most [BleProtocol.MAX_WRITE_LENGTH] bytes). Returns false if not sent. */
-    suspend fun writeSi(json: String): Boolean
-
     /**
-     * Writes a request line such as `GET /json/info` and waits for its answer.
+     * Writes a request such as `GET /json/info`, or `POST /json/si` with the body on the next line, and waits for its
+     * answer.
      * Requests run one at a time (the board cancels an answer still being sent when a new request arrives).
      *
      * @return the answer, or null on timeout or disconnect.

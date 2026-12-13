@@ -8,7 +8,6 @@ import androidx.compose.runtime.remember
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.service.ble.BleHttpEngine
-import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
@@ -162,33 +161,19 @@ class BlePageResponse(val status: Int, val mimeType: String, val body: ByteArray
 /**
  * Answers the requests of the device page over BLE, through [client]. Gzipped content is unzipped here (the web view
  * doesn't unzip what the app supplies), and `ws` is set to -1 in the info, so the page doesn't try a WebSocket: over
- * BLE there is none. The page's POSTs arrive with their body through [BlePageBridge]: state changes (`/json/si`) go
- * to [apply], settings and the settings PIN (`/json/cfg`) to [client].
+ * BLE there is none. The page's POSTs (state changes, settings) arrive with their body through [BlePageBridge].
  *
  * @param client Sends requests over BLE and keeps files ([ca.cgagnier.wlednativeandroid.service.ble.bleHttpClient]).
  * @param mac The device's MAC address.
- * @param apply Applies a state patch over BLE; the board's state and info afterwards, or null without an answer.
  */
-class BlePageLoader(
-    private val client: HttpClient,
-    private val mac: String,
-    private val apply: suspend (patch: String) -> BleMessage?,
-) {
+class BlePageLoader(private val client: HttpClient, private val mac: String) {
 
     /** @param body A POST's body ([BlePageBridge]); the web view's own requests have none. */
     suspend fun load(method: String, path: String, body: String? = null): BlePageResponse = when {
         method.equals("GET", ignoreCase = true) -> send(HttpMethod.Get, path)
-        method.equals("POST", ignoreCase = true) -> post(path, body)
-        else -> error(BleProtocol.STATUS_METHOD_NOT_ALLOWED)
-    }
-
-    /** Over HTTP, other paths take POSTs too; over BLE, the board only takes state changes and settings. */
-    private suspend fun post(path: String, body: String?): BlePageResponse = when {
-        path != STATE_INFO_PATH && path != CONFIG_PATH -> error(BleProtocol.STATUS_METHOD_NOT_ALLOWED)
+        !method.equals("POST", ignoreCase = true) -> error(BleProtocol.STATUS_METHOD_NOT_ALLOWED)
         body == null -> error(BleProtocol.STATUS_BAD_REQUEST)
-        path == CONFIG_PATH -> send(HttpMethod.Post, path, body)
-        body.encodeToByteArray().size > BleProtocol.MAX_WRITE_LENGTH -> error(STATUS_PAYLOAD_TOO_LARGE)
-        else -> apply(body)?.let { answer(path, it.status, it.body) } ?: error(BleProtocol.STATUS_BUSY)
+        else -> send(HttpMethod.Post, path, body)
     }
 
     private suspend fun send(method: HttpMethod, path: String, body: String? = null): BlePageResponse = try {
@@ -251,7 +236,6 @@ class BlePageLoader(
     private companion object {
         const val INFO_PATH = "/json/info"
         const val STATE_INFO_PATH = "/json/si"
-        const val CONFIG_PATH = "/json/cfg"
         val INFO_PATHS = setOf(INFO_PATH, STATE_INFO_PATH)
 
         /** The web view accepts no 1xx/3xx status here. */

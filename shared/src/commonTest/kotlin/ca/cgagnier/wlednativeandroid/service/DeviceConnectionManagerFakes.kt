@@ -129,8 +129,6 @@ internal class FakeDeviceConnection(val address: String) : DeviceConnection {
         return bleAnswer
     }
 
-    override suspend fun applyOverBle(patch: String, timeout: Duration): BleMessage? = bleAnswer
-
     fun emitStateInfo(stateInfo: DeviceStateInfo) {
         _incomingStateInfo.tryEmit(stateInfo)
     }

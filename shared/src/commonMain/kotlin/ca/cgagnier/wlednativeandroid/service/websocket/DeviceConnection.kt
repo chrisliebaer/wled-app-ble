@@ -39,15 +39,6 @@ interface DeviceConnection {
      */
     suspend fun requestOverBle(line: String, timeout: Duration = BleConnection.DEFAULT_REQUEST_TIMEOUT): BleMessage? =
         null
-
-    /**
-     * Applies a `/json/state` patch over BLE, like an HTTP `POST /json/si`: writes it to SI ([BleConnection.writeSi])
-     * and waits for the board's next push (with `"v":true` in the patch, the board always sends one).
-     *
-     * @return the push (`{"state","info"}`), or null when the device isn't connected over BLE or nothing came back.
-     */
-    suspend fun applyOverBle(patch: String, timeout: Duration = BleConnection.DEFAULT_REQUEST_TIMEOUT): BleMessage? =
-        null
 }
 
 /** The way the app talks to a device. */
