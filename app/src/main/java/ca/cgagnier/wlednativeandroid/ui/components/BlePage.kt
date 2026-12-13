@@ -33,6 +33,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.IOException
 import java.util.zip.GZIPInputStream
+import kotlin.io.encoding.Base64
 
 /**
  * Host name ending of device pages loaded over BLE: `http://<mac>.wled-ble.invalid/`; only the app's web view answers
@@ -56,6 +57,8 @@ const val BLE_UPDATES_REQUEST = """{"updates":true}"""
  * - Each `fetch()` POST with a text body goes to the app as `{"id","path","body"}`, because Android's web view gives
  *   the app a request's headers but not its body. The app's reply (`{"id","status","type","body"}`, [BlePageBridge])
  *   becomes the `fetch()` response. Other requests are left as they are.
+ * - An upload (a form with a file, sent to `/upload` with `fetch()` or `XMLHttpRequest`) goes to the app as
+ *   `{"id","path","data"}`, with the file's name in the path and its content in Base64.
  * - The page's WebSocket to the board (`/ws`) becomes a `BleSocket`, because the web view can't pass a WebSocket to
  *   the app. The board's updates (`{"update"}`) arrive as its messages, and what the page sends is a POST to
  *   `/json/si`. For "Peek" (`{"lv":true}`), it asks the board for pictures (`/live`), at most 10 per second.
@@ -80,16 +83,48 @@ const val BLE_BRIDGE_SCRIPT = """(() => {
     waiting.delete(reply.id);
     resolve(new Response(reply.body, {status: reply.status, headers: {"Content-Type": reply.type}}));
   };
+  const post = (path, content) => new Promise((resolve) => {
+    const id = ++lastId;
+    waiting.set(id, resolve);
+    bridge.postMessage(JSON.stringify({id: id, path: path, ...content}));
+  });
+  const base64 = (file) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.substring(reader.result.indexOf(",") + 1)); // After "data:...;base64,"
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+  const upload = async (form) => {
+    const file = [...form.values()].find((value) => value instanceof File);
+    if (!file) return new Response("No file", {status: 400});
+    return post("/upload?name=" + encodeURIComponent(file.name), {data: await base64(file)});
+  };
+  const isUpload = (url, method, body) => body instanceof FormData && String(method).toUpperCase() === "POST" &&
+    new URL(url, location.href).pathname === "/upload";
   window.fetch = (url, options) => {
+    if (options && isUpload(url, options.method, options.body)) return upload(options.body);
     if (!options || typeof options.body !== "string" || String(options.method).toUpperCase() !== "POST") {
       return fetchOriginal(url, options);
     }
     const target = new URL(url, location.href);
-    const id = ++lastId;
-    return new Promise((resolve) => {
-      waiting.set(id, resolve);
-      bridge.postMessage(JSON.stringify({id: id, path: target.pathname + target.search, body: options.body}));
-    });
+    return post(target.pathname + target.search, {body: options.body});
+  };
+  const xhr = XMLHttpRequest.prototype;
+  const openOriginal = xhr.open, sendOriginal = xhr.send;
+  xhr.open = function(method, url, ...rest) {
+    this.bleRequest = {method: method, url: url};
+    return openOriginal.call(this, method, url, ...rest);
+  };
+  xhr.send = function(body) {
+    if (!this.bleRequest || !isUpload(this.bleRequest.url, this.bleRequest.method, body)) {
+      return sendOriginal.call(this, body);
+    }
+    upload(body).then(async (response) => {
+      const text = await response.text();
+      const result = {readyState: 4, status: response.status, responseText: text, response: text};
+      for (const name in result) Object.defineProperty(this, name, {value: result[name]});
+      for (const type of ["readystatechange", "load", "loadend"]) this.dispatchEvent(new ProgressEvent(type));
+    }, () => this.dispatchEvent(new ProgressEvent("error")));
   };
   class BleSocket extends EventTarget {
     readyState = WebSocketOriginal.CONNECTING;
@@ -164,7 +199,8 @@ class BlePageBridge {
         val request = runCatching { Json.parseToJsonElement(message) as? JsonObject }.getOrNull()
         val id = request?.get("id")?.jsonPrimitive?.intOrNull
         val path = request?.get("path")?.jsonPrimitive?.contentOrNull
-        val body = request?.get("body")?.jsonPrimitive?.contentOrNull
+        val body = request?.get("body")?.jsonPrimitive?.contentOrNull?.encodeToByteArray()
+            ?: request?.get("data")?.jsonPrimitive?.contentOrNull?.let { Base64.decode(it) }
         val response = when {
             id == null || path == null || body == null -> BlePageResponse(BleProtocol.STATUS_BAD_REQUEST, TEXT_TYPE)
             loader == null -> BlePageResponse(BleProtocol.STATUS_BUSY, TEXT_TYPE)
@@ -236,8 +272,8 @@ class BlePageResponse(val status: Int, val mimeType: String, val body: ByteArray
 
 /**
  * Answers the requests of the device page over BLE, through [client]. Gzipped content is unzipped here (the web view
- * doesn't unzip what the app supplies). The page's POSTs (state changes, settings) arrive with their body through
- * [BlePageBridge].
+ * doesn't unzip what the app supplies). The page's POSTs (state changes, settings, uploads) arrive with their body
+ * through [BlePageBridge].
  *
  * @param client Sends requests over BLE and keeps files ([ca.cgagnier.wlednativeandroid.service.ble.bleHttpClient]).
  * @param mac The device's MAC address.
@@ -250,14 +286,14 @@ class BlePageLoader(
 ) {
 
     /** @param body A POST's body ([BlePageBridge]); the web view's own requests have none. */
-    suspend fun load(method: String, path: String, body: String? = null): BlePageResponse = when {
+    suspend fun load(method: String, path: String, body: ByteArray? = null): BlePageResponse = when {
         method.equals("GET", ignoreCase = true) -> send(HttpMethod.Get, path)
         !method.equals("POST", ignoreCase = true) -> error(BleProtocol.STATUS_METHOD_NOT_ALLOWED)
         body == null -> error(BleProtocol.STATUS_BAD_REQUEST)
         else -> send(HttpMethod.Post, path, body)
     }
 
-    private suspend fun send(method: HttpMethod, path: String, body: String? = null): BlePageResponse = try {
+    private suspend fun send(method: HttpMethod, path: String, body: ByteArray? = null): BlePageResponse = try {
         val response = client.request(blePageUrl(mac).removeSuffix("/") + path) {
             this.method = method
             attributes.put(BleHttpEngine.DEVICE_MAC, mac)

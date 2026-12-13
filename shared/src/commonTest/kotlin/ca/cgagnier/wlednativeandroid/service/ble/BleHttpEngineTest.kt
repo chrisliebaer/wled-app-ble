@@ -18,7 +18,8 @@ class BleHttpEngineTest {
     private var locked = false
 
     /** Answers like the board: 304 for the current ETag, the PIN page (401) while locked, JSON without an ETag. */
-    private val client = bleHttpClient { mac, line ->
+    private val client = bleHttpClient { mac, data ->
+        val line = data.decodeToString()
         sent += "$mac $line"
         val (_, path, known) = line.split(' ') + ""
         val headers = mapOf("etag" to etag, "content-type" to "text/html")
@@ -116,6 +117,23 @@ class BleHttpEngineTest {
         }
 
         assertEquals(listOf("aa POST /json/cfg\n{}"), sent)
+    }
+
+    @Test
+    fun aBinaryBodyIsSentUnchanged() = runTest {
+        val body = ByteArray(256) { it.toByte() }
+        var received = ByteArray(0)
+        val client = bleHttpClient { _, data ->
+            received = data
+            message(200, "")
+        }
+
+        client.post("http://aa.invalid/upload?name=a%20b.bin") {
+            device("aa")
+            setBody(body)
+        }
+
+        assertEquals(("POST /upload?name=a%20b.bin\n".encodeToByteArray() + body).toList(), received.toList())
     }
 
     @Test

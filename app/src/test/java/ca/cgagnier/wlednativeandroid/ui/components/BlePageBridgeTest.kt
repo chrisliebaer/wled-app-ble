@@ -15,8 +15,8 @@ import org.junit.jupiter.api.Test
 class BlePageBridgeTest {
 
     private val sent = mutableListOf<String>()
-    private val client = bleHttpClient { _, line ->
-        sent += line
+    private val client = bleHttpClient { _, data ->
+        sent += data.decodeToString()
         BleMessage(BleProtocol.STATUS_OK, """{"state":{}}""".encodeToByteArray())
     }
     private val loader = BlePageLoader(client, "aabbccddeeff")
@@ -29,6 +29,13 @@ class BlePageBridgeTest {
         reply("""{"id":1,"path":"/json/si","body":"{\"on\":true}"}""")
 
         assertEquals(listOf("POST /json/si\n{\"on\":true}"), sent)
+    }
+
+    @Test
+    fun `an upload's Base64 content is sent as bytes`() = runTest {
+        reply("""{"id":1,"path":"/upload?name=a.txt","data":"aGVsbG8="}""")
+
+        assertEquals(listOf("POST /upload?name=a.txt\nhello"), sent)
     }
 
     @Test

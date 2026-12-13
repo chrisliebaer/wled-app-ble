@@ -16,8 +16,8 @@ class BlePageLoaderTest {
     private val sent = mutableListOf<String>()
 
     private fun loader(answer: BleMessage?): BlePageLoader {
-        val client = bleHttpClient { _, line ->
-            sent += line
+        val client = bleHttpClient { _, data ->
+            sent += data.decodeToString()
             answer
         }
         return BlePageLoader(client, "aabbccddeeff")
@@ -64,14 +64,14 @@ class BlePageLoaderTest {
 
     @Test
     fun `a state change is applied with its body`() = runTest {
-        loader(json("{}")).load("POST", "/json/si", """{"on":true}""")
+        loader(json("{}")).load("POST", "/json/si", """{"on":true}""".encodeToByteArray())
 
         assertEquals(listOf("POST /json/si\n{\"on\":true}"), sent)
     }
 
     @Test
     fun `a state change is answered with the board's state and info`() = runTest {
-        val response = loader(json("""{"state":{},"info":{}}""")).load("POST", "/json/si", "{}")
+        val response = loader(json("""{"state":{},"info":{}}""")).load("POST", "/json/si", "{}".encodeToByteArray())
 
         assertEquals("""{"state":{},"info":{}}""", response.body.decodeToString())
     }
@@ -87,14 +87,14 @@ class BlePageLoaderTest {
     fun `a state change can be longer than one BLE write`() = runTest {
         val preset = "a".repeat(BleProtocol.MAX_WRITE_LENGTH * 3)
 
-        loader(json("{}")).load("POST", "/json/si", preset)
+        loader(json("{}")).load("POST", "/json/si", preset.encodeToByteArray())
 
         assertEquals(listOf("POST /json/si\n$preset"), sent)
     }
 
     @Test
     fun `the settings PIN is sent with its body on the next line`() = runTest {
-        loader(json("{}")).load("POST", "/json/cfg", """{"pin":"1234","sv":false}""")
+        loader(json("{}")).load("POST", "/json/cfg", """{"pin":"1234","sv":false}""".encodeToByteArray())
 
         assertEquals(listOf("POST /json/cfg\n{\"pin\":\"1234\",\"sv\":false}"), sent)
     }
@@ -103,21 +103,24 @@ class BlePageLoaderTest {
     fun `a rejected settings PIN is passed on`() = runTest {
         val unauthorized = BleMessage(401, ByteArray(0))
 
-        assertEquals(401, loader(unauthorized).load("POST", "/json/cfg", """{"pin":"0000"}""").status)
+        assertEquals(
+            401,
+            loader(unauthorized).load("POST", "/json/cfg", """{"pin":"0000"}""".encodeToByteArray()).status,
+        )
     }
 
     @Test
     fun `settings can be longer than one BLE write`() = runTest {
         val settings = "a".repeat(BleProtocol.MAX_WRITE_LENGTH * 3)
 
-        loader(json("{}")).load("POST", "/json/cfg", settings)
+        loader(json("{}")).load("POST", "/json/cfg", settings.encodeToByteArray())
 
         assertEquals(listOf("POST /json/cfg\n$settings"), sent)
     }
 
     @Test
     fun `a method the board doesn't take is refused without asking it`() = runTest {
-        val response = loader(json("{}")).load("PUT", "/json/si", "x")
+        val response = loader(json("{}")).load("PUT", "/json/si", "x".encodeToByteArray())
 
         assertEquals(BleProtocol.STATUS_METHOD_NOT_ALLOWED to emptyList<String>(), response.status to sent)
     }

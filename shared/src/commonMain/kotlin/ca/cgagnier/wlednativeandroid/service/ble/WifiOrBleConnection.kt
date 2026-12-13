@@ -198,9 +198,9 @@ class WifiOrBleConnection(
         startBle(automatic = true)
     }
 
-    override suspend fun requestOverBle(line: String, timeout: Duration): BleMessage? {
+    override suspend fun requestOverBle(data: ByteArray, timeout: Duration): BleMessage? {
         if (ble == null || bleStatus.value != WebsocketStatus.CONNECTED) return null
-        return ble.request(line, timeout)
+        return ble.request(data, timeout)
     }
 
     /** @param automatic Not asked for by [connect]: skipped while the board needs pairing again. */

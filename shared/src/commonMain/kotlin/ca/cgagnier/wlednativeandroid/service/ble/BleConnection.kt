@@ -69,7 +69,11 @@ interface BleConnection {
      *
      * @return the answer, or null on timeout or disconnect.
      */
-    suspend fun request(line: String, timeout: Duration = DEFAULT_REQUEST_TIMEOUT): BleMessage?
+    suspend fun request(data: ByteArray, timeout: Duration = DEFAULT_REQUEST_TIMEOUT): BleMessage?
+
+    /** [request] for a request without binary content. */
+    suspend fun request(line: String, timeout: Duration = DEFAULT_REQUEST_TIMEOUT): BleMessage? =
+        request(line.encodeToByteArray(), timeout)
 
     suspend fun disconnect()
 

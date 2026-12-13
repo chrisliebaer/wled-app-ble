@@ -638,18 +638,18 @@ class DeviceConnectionManager(
     }
 
     /**
-     * Sends a request line to a device over BLE (see [DeviceConnection.requestOverBle]), e.g. for its web page.
+     * Sends a request to a device over BLE (see [DeviceConnection.requestOverBle]), e.g. for its web page.
      *
      * @param mac The device's MAC address ([Device.macAddress]).
      * @return the answer, or null when the device isn't known or isn't connected over BLE right now.
      */
     suspend fun requestOverBle(
         mac: String,
-        line: String,
+        data: ByteArray,
         timeout: Duration = BleConnection.DEFAULT_REQUEST_TIMEOUT,
     ): BleMessage? {
         val connection = synchronized(lock) { sessions[mac]?.connection } ?: return null
-        return connection.requestOverBle(line, timeout)
+        return connection.requestOverBle(data, timeout)
     }
 
     /**

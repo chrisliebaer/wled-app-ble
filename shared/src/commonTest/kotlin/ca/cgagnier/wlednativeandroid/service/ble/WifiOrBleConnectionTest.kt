@@ -178,14 +178,14 @@ class WifiOrBleConnectionTest {
     fun overBleRequestsGoToTheBoard() = runTest {
         val connection = connectedOverBle()
 
-        assertEquals(encode(stateInfo), connection.requestOverBle("GET /json/si")?.bodyText())
+        assertEquals(encode(stateInfo), connection.requestOverBle("GET /json/si".encodeToByteArray())?.bodyText())
     }
 
     @Test
     fun withoutBleConnectedRequestsOverBleGetNoAnswer() = runTest {
         val connection = connection()
 
-        assertNull(connection.requestOverBle("GET /json/si"))
+        assertNull(connection.requestOverBle("GET /json/si".encodeToByteArray()))
     }
 
     @Test

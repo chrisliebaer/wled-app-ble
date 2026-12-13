@@ -12,7 +12,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpProtocolVersion
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.content.TextContent
+import io.ktor.http.content.OutgoingContent
 import io.ktor.util.AttributeKey
 import io.ktor.util.date.GMTDate
 import io.ktor.utils.io.ByteReadChannel
@@ -30,12 +30,12 @@ internal val BLE_HTTP_TIMEOUT: Duration = 60.seconds
 
 /**
  * Sends a Ktor client's requests over BLE ([BleProtocol], Request characteristic) instead of a network: the request's
- * [DEVICE_MAC] says to which board, its URL only counts for the path. Requests take text bodies only. Without an
+ * [DEVICE_MAC] says to which board, its URL only counts for the path. Bodies are text or bytes. Without an
  * answer (BLE dropped, timeout), the response is 503.
  *
- * @param request Sends a request line to a board over BLE; null when there is no answer.
+ * @param request Sends a request to a board over BLE; null when there is no answer.
  */
-class BleHttpEngine(private val request: suspend (mac: String, line: String) -> BleMessage?) :
+class BleHttpEngine(private val request: suspend (mac: String, data: ByteArray) -> BleMessage?) :
     HttpClientEngineBase("wled-ble") {
 
     override val config = HttpClientEngineConfig()
@@ -43,7 +43,7 @@ class BleHttpEngine(private val request: suspend (mac: String, line: String) -> 
     @InternalAPI
     override suspend fun execute(data: HttpRequestData): HttpResponseData {
         val context = callContext()
-        val message = request(data.attributes[DEVICE_MAC], requestLine(data))
+        val message = request(data.attributes[DEVICE_MAC], requestBytes(data))
             ?: BleMessage(BleProtocol.STATUS_BUSY, ByteArray(0))
         return HttpResponseData(
             statusCode = HttpStatusCode.fromValue(message.status),
@@ -56,10 +56,12 @@ class BleHttpEngine(private val request: suspend (mac: String, line: String) -> 
     }
 
     /** `GET <path>[ <etag>]`, or another method with the body on the next line. */
-    private fun requestLine(data: HttpRequestData): String {
+    private fun requestBytes(data: HttpRequestData): ByteArray {
         val line = "${data.method.value} ${data.url.encodedPathAndQuery}"
-        if (data.method != HttpMethod.Get) return line + "\n" + (data.body as? TextContent)?.text.orEmpty()
-        return data.headers[HttpHeaders.IfNoneMatch]?.let { "$line $it" } ?: line
+        val etag = data.headers[HttpHeaders.IfNoneMatch]?.let { " $it" }.orEmpty()
+        if (data.method == HttpMethod.Get) return (line + etag).encodeToByteArray()
+        return "$line\n".encodeToByteArray() +
+            ((data.body as? OutgoingContent.ByteArrayContent)?.bytes() ?: ByteArray(0))
     }
 
     /**
@@ -90,5 +92,5 @@ class BleHttpEngine(private val request: suspend (mac: String, line: String) -> 
  * A client over [BleHttpEngine] that keeps web pages and files in memory ([HttpCache]): it sends their ETag with a
  * later request, and uses what it kept when the board answers 304. One client serves all devices.
  */
-fun bleHttpClient(request: suspend (mac: String, line: String) -> BleMessage?): HttpClient =
+fun bleHttpClient(request: suspend (mac: String, data: ByteArray) -> BleMessage?): HttpClient =
     HttpClient(BleHttpEngine(request)) { install(HttpCache) }

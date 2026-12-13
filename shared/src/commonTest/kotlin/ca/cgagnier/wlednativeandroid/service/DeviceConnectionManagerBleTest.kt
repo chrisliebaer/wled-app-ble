@@ -111,7 +111,7 @@ class DeviceConnectionManagerBleTest {
         val answer = BleMessage(BleProtocol.STATUS_OK, "{}".encodeToByteArray())
         factory.createdConnections.getValue(ADDRESS).bleAnswer = answer
 
-        assertSame(answer, manager.requestOverBle(MAC, "GET /json/eff"))
+        assertSame(answer, manager.requestOverBle(MAC, "GET /json/eff".encodeToByteArray()))
     }
 
     @Test
@@ -146,7 +146,7 @@ class DeviceConnectionManagerBleTest {
     fun requestsOverBleForAnUnknownDeviceGetNoAnswer() = runTest {
         val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
 
-        assertNull(manager.requestOverBle("001122334455", "GET /json/eff"))
+        assertNull(manager.requestOverBle("001122334455", "GET /json/eff".encodeToByteArray()))
     }
 
     private companion object {

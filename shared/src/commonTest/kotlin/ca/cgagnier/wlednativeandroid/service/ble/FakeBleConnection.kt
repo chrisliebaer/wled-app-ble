@@ -31,7 +31,8 @@ internal class FakeBleConnection(
 
     override suspend fun rssi(): Int? = rssi.takeIf { status.value == BleStatus.CONNECTED }
 
-    override suspend fun request(line: String, timeout: Duration): BleMessage? {
+    override suspend fun request(data: ByteArray, timeout: Duration): BleMessage? {
+        val line = data.decodeToString()
         requests += line
         return answers[line].takeIf { status.value == BleStatus.CONNECTED }
     }

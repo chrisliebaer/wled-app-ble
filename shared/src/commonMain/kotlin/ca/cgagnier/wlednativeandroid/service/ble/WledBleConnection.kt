@@ -161,21 +161,20 @@ internal class WledBleConnection(
         }
     }
 
-    override suspend fun request(line: String, timeout: Duration): BleMessage? = requestMutex.withLock {
+    override suspend fun request(data: ByteArray, timeout: Duration): BleMessage? = requestMutex.withLock {
         val current = session ?: return null
         // Drop an answer that arrived after an earlier request timed out
         while (current.answers.tryReceive().isSuccess) Unit
-        val sent = requestWrites(line).all { write(it) }
+        val sent = requestWrites(data).all { write(it) }
         if (!sent) return null
         withTimeoutOrNull(timeout) { current.answers.receive() }
     }
 
     /**
-     * The writes for a request: the plain text if it fits in one, otherwise chunks like the board's answers, with the
+     * The writes for a request: as it is if it fits in one, otherwise chunks like the board's answers, with the
      * status bytes 0 (see [BleProtocol]). The board handles the request once all of it has arrived.
      */
-    private fun requestWrites(request: String): List<ByteArray> {
-        val data = request.encodeToByteArray()
+    private fun requestWrites(data: ByteArray): List<ByteArray> {
         if (data.size <= BleProtocol.MAX_WRITE_LENGTH) return listOf(data)
         val firstPart = BleProtocol.MAX_WRITE_LENGTH - BleProtocol.FIRST_CHUNK_HEADER_LENGTH
         val length = ByteArray(Int.SIZE_BYTES) { (data.size shr it * Byte.SIZE_BITS).toByte() }

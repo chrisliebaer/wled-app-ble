@@ -38,12 +38,14 @@ interface DeviceConnection {
     val bleUpdates: Flow<BleMessage> get() = emptyFlow()
 
     /**
-     * Sends a request line such as `GET /json/eff` over BLE and waits for the answer (see [BleConnection.request]).
+     * Sends a request such as `GET /json/eff` over BLE and waits for the answer (see [BleConnection.request]).
      *
      * @return the answer, or null when the device isn't connected over BLE right now (always null without BLE).
      */
-    suspend fun requestOverBle(line: String, timeout: Duration = BleConnection.DEFAULT_REQUEST_TIMEOUT): BleMessage? =
-        null
+    suspend fun requestOverBle(
+        data: ByteArray,
+        timeout: Duration = BleConnection.DEFAULT_REQUEST_TIMEOUT,
+    ): BleMessage? = null
 }
 
 /** The way the app talks to a device. */
