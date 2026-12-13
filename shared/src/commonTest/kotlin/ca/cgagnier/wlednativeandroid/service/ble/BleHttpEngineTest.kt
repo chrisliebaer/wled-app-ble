@@ -70,6 +70,27 @@ class BleHttpEngineTest {
     }
 
     @Test
+    fun aKeptScriptIsDroppedWhenAPageHasANewETag() = runTest {
+        get("/settings/common.js")
+        etag = "2"
+
+        get("/settings/ui")
+
+        assertEquals("/settings/common.js version 2", get("/settings/common.js").bodyAsText())
+    }
+
+    @Test
+    fun aKeptScriptStaysWhenAPageHasTheSameETag() = runTest {
+        get("/settings/common.js")
+        repeat(2) { get("/settings/ui") }
+        sent.clear()
+
+        get("/settings/common.js")
+
+        assertEquals(emptyList(), sent)
+    }
+
+    @Test
     fun aGeneratedScriptWithoutETagIsAlwaysSentInFull() = runTest {
         repeat(2) { get("/json/s.js?p=0") }
 

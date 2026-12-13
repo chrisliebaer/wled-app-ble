@@ -5,6 +5,7 @@ import io.ktor.client.engine.HttpClientEngineBase
 import io.ktor.client.engine.HttpClientEngineConfig
 import io.ktor.client.engine.callContext
 import io.ktor.client.plugins.cache.HttpCache
+import io.ktor.client.plugins.cache.storage.CacheStorage
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.Headers
@@ -92,5 +93,15 @@ class BleHttpEngine(private val request: suspend (mac: String, data: ByteArray) 
  * A client over [BleHttpEngine] that keeps web pages and files in memory ([HttpCache]): it sends their ETag with a
  * later request, and uses what it kept when the board answers 304. One client serves all devices.
  */
-fun bleHttpClient(request: suspend (mac: String, data: ByteArray) -> BleMessage?): HttpClient =
-    HttpClient(BleHttpEngine(request)) { install(HttpCache) }
+fun bleHttpClient(request: suspend (mac: String, data: ByteArray) -> BleMessage?): HttpClient {
+    val cache = CacheStorage.Unlimited()
+    var version: String? = null // The ETag: a board has the same one for all its pages and files
+    val engine = BleHttpEngine { mac, data ->
+        val message = request(mac, data)
+        val etag = message?.headers?.get("etag")
+        if (etag != null && etag != version) cache.clear() // Firmware update, uploaded file, or another board
+        version = etag ?: version
+        message
+    }
+    return HttpClient(engine) { install(HttpCache) { publicStorage(cache) } }
+}
