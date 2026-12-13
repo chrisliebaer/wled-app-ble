@@ -22,6 +22,15 @@ internal interface BleLink {
     suspend fun write(characteristicUuid: String, data: ByteArray)
 
     /**
+     * Write without waiting for the board's response, which is much faster for several writes in a row. The link still
+     * delivers them in order, but a board that refuses encrypted access ignores them.
+     */
+    suspend fun writeWithoutResponse(characteristicUuid: String, data: ByteArray)
+
+    /** Longest [writeWithoutResponse] this connection allows. */
+    suspend fun maxWriteLength(): Int
+
+    /**
      * Asks for more frequent exchanges with the board: shorter round trips, but more battery use. Does nothing where
      * the phone decides by itself (iOS).
      */

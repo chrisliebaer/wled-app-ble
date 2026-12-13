@@ -158,7 +158,7 @@ class WledBleConnectionTest {
 
         val writes = writesFor(request)
 
-        assertEquals(listOf(512, 512, 185), writes.map { it.size })
+        assertEquals(listOf(495, 495, 219), writes.map { it.size })
         assertEquals(listOf(0x80, 0, 0, 0xB0, 0x04, 0, 0), writes[0].take(7).map { it.toInt() and 0xFF })
         assertEquals(listOf(0x00, 0x40), writes.drop(1).map { it[0].toInt() and 0xFF })
         val sent = writes[0].drop(7) + writes.drop(1).flatMap { it.drop(1) }
@@ -167,7 +167,22 @@ class WledBleConnectionTest {
 
     @Test
     fun aLongRequestThatExactlyFillsItsWritesHasNoEmptyChunk() = runTest {
-        assertEquals(listOf(512, 512), writesFor("x".repeat(505 + 511)).map { it.size })
+        assertEquals(listOf(495, 495), writesFor("x".repeat(488 + 494)).map { it.size })
+    }
+
+    @Test
+    fun writesAreShorterWhenThePhoneAllowsLess() = runTest {
+        link.maxWriteLength = 182
+
+        assertEquals(listOf(182, 182, 45), writesFor("x".repeat(400)).map { it.size })
+    }
+
+    @Test
+    fun onlyTheCheckWhileConnectingWaitsForAResponse() = runTest {
+        connected().request("GET /json/info", timeout = 1.seconds)
+
+        assertEquals(listOf("\u0000", "GET /json/info"), link.writes.map { it.second })
+        assertEquals(listOf("GET /json/info"), link.writesWithoutResponse)
     }
 
     @Test

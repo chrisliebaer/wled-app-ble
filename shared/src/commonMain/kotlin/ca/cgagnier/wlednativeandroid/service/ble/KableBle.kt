@@ -55,6 +55,12 @@ internal class KableBleLink(private val peripheral: Peripheral) : BleLink {
         mapAuthFailure { peripheral.write(characteristic(characteristicUuid), data, WriteType.WithResponse) }
     }
 
+    override suspend fun writeWithoutResponse(characteristicUuid: String, data: ByteArray) {
+        mapAuthFailure { peripheral.write(characteristic(characteristicUuid), data, WriteType.WithoutResponse) }
+    }
+
+    override suspend fun maxWriteLength(): Int = peripheral.maximumWriteValueLengthForType(WriteType.WithoutResponse)
+
     override fun setFast(fast: Boolean) = peripheral.setFast(fast)
 
     override suspend fun disconnect() = peripheral.disconnect()

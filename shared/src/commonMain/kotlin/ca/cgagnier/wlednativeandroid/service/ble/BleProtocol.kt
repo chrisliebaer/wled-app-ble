@@ -6,8 +6,8 @@ package ca.cgagnier.wlednativeandroid.service.ble
  * The board offers two characteristics:
  * - **SI** (Notify): the `/ws` equivalent. State + info (`{"state","info"}`, as `GET /json/si` returns) after every
  *   change.
- * - **Request** (Write, encrypted, + Notify): write `GET <path>[ <etag>]`, or `POST <path>` with the body on the next
- *   line; the answer is notified.
+ * - **Request** (Write and Write without response, encrypted, + Notify): write `GET <path>[ <etag>]`, or
+ *   `POST <path>` with the body on the next line; the answer is notified.
  *
  * Every answer or push is one message, split into notifications (chunks):
  * ```
@@ -17,7 +17,8 @@ package ca.cgagnier.wlednativeandroid.service.ble
  * With [FLAG_META] on the first chunk, the body starts with header lines (`Name: value\n`, e.g. `ETag`,
  * `Content-Type`, `Content-Encoding`), ended by an empty line; the declared length includes them.
  *
- * A request longer than [MAX_WRITE_LENGTH] is written in the same chunks, with status 0; shorter ones as plain text.
+ * A request longer than one write ([MAX_WRITE_LENGTH], or less if the phone allows less) is written in the same
+ * chunks, with status 0; shorter ones as plain text.
  */
 object BleProtocol {
     const val SERVICE_UUID = "47c08578-33a2-490b-b15c-2917f9874268"
@@ -27,8 +28,11 @@ object BleProtocol {
     /** MTU to request on Android after every connect; the link falls back to 23 otherwise. */
     const val PREFERRED_MTU = 517
 
-    /** Largest value the board accepts in one write. */
-    const val MAX_WRITE_LENGTH = 512
+    /**
+     * Longest write. The board accepts 512 bytes, but these fill two radio packets exactly (2 x 251 bytes, minus 7 for
+     * the protocol headers); 512 would need a third, nearly empty one.
+     */
+    const val MAX_WRITE_LENGTH = 495
 
     const val FLAG_FIRST = 0x80
     const val FLAG_LAST = 0x40

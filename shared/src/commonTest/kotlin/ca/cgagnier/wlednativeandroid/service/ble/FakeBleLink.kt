@@ -50,6 +50,17 @@ internal class FakeBleLink : BleLink {
         onWrite(characteristicUuid, text)
     }
 
+    /** The writes that didn't wait for a response. */
+    val writesWithoutResponse = mutableListOf<String>()
+    var maxWriteLength = 514
+
+    override suspend fun writeWithoutResponse(characteristicUuid: String, data: ByteArray) {
+        writesWithoutResponse += data.decodeToString()
+        write(characteristicUuid, data)
+    }
+
+    override suspend fun maxWriteLength(): Int = maxWriteLength
+
     /** The calls of [setFast]. */
     val speeds = mutableListOf<Boolean>()
 

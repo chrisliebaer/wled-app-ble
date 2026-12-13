@@ -123,7 +123,8 @@ internal class WledBleConnection(
             logger.w { "Connecting to $bleId timed out" }
             return false
         }
-        // The board ignores a chunk that belongs to no message, but only a paired phone is allowed to write it
+        // The board ignores a chunk that belongs to no message, but only a paired phone is allowed to write it.
+        // With response: the requests are written without, and wouldn't notice a refusal
         session.link.write(BleProtocol.REQUEST_CHARACTERISTIC_UUID, byteArrayOf(0))
         return true
     }
@@ -176,8 +177,7 @@ internal class WledBleConnection(
         current.slowDown?.cancel()
         if (!current.isFast) setFast(current, true)
         try {
-            val sent = requestWrites(data).all { write(it) }
-            if (sent) withTimeoutOrNull(timeout) { current.answers.receive() } else null
+            if (write(data)) withTimeoutOrNull(timeout) { current.answers.receive() } else null
         } finally {
             current.slowDown = CoroutineScope(scope.coroutineContext + current.job).launch {
                 delay(SLOW_DOWN_DELAY)
@@ -201,14 +201,14 @@ internal class WledBleConnection(
      * The writes for a request: as it is if it fits in one, otherwise chunks like the board's answers, with the
      * status bytes 0 (see [BleProtocol]). The board handles the request once all of it has arrived.
      */
-    private fun requestWrites(data: ByteArray): List<ByteArray> {
-        if (data.size <= BleProtocol.MAX_WRITE_LENGTH) return listOf(data)
-        val firstPart = BleProtocol.MAX_WRITE_LENGTH - BleProtocol.FIRST_CHUNK_HEADER_LENGTH
+    private fun requestWrites(data: ByteArray, maxLength: Int): List<ByteArray> {
+        if (data.size <= maxLength) return listOf(data)
+        val firstPart = maxLength - BleProtocol.FIRST_CHUNK_HEADER_LENGTH
         val length = ByteArray(Int.SIZE_BYTES) { (data.size shr it * Byte.SIZE_BITS).toByte() }
         val first = byteArrayOf(BleProtocol.FLAG_FIRST.toByte(), 0, 0) + length + data.copyOfRange(0, firstPart)
-        val starts = firstPart until data.size step BleProtocol.MAX_WRITE_LENGTH - 1
+        val starts = firstPart until data.size step maxLength - 1
         return listOf(first) + starts.map { start ->
-            val end = minOf(start + BleProtocol.MAX_WRITE_LENGTH - 1, data.size)
+            val end = minOf(start + maxLength - 1, data.size)
             val flags = if (end == data.size) BleProtocol.FLAG_LAST else 0
             byteArrayOf(flags.toByte()) + data.copyOfRange(start, end)
         }
@@ -218,7 +218,10 @@ internal class WledBleConnection(
         val current = session
         if (current == null || _status.value != BleStatus.CONNECTED) return false
         return try {
-            current.link.write(BleProtocol.REQUEST_CHARACTERISTIC_UUID, data)
+            val maxLength = minOf(BleProtocol.MAX_WRITE_LENGTH, current.link.maxWriteLength())
+            requestWrites(data, maxLength).forEach {
+                current.link.writeWithoutResponse(BleProtocol.REQUEST_CHARACTERISTIC_UUID, it)
+            }
             true
         } catch (e: CancellationException) {
             throw e
