@@ -7,8 +7,10 @@ import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnection
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketStatus
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
@@ -179,6 +181,31 @@ class WifiOrBleConnectionTest {
         val connection = connectedOverBle()
 
         assertEquals(encode(stateInfo), connection.requestOverBle("GET /json/si".encodeToByteArray())?.bodyText())
+    }
+
+    @Test
+    fun aRequestRightAfterAPauseWaitsForTheConnection() = runTest {
+        val connection = connectedOverBle()
+        connection.pause()
+        runCurrent()
+        ble.connectGate = CompletableDeferred()
+        connection.resume()
+        val answer = async { connection.requestOverBle("GET /json/si".encodeToByteArray()) }
+        runCurrent()
+        assertFalse(answer.isCompleted)
+
+        ble.connectGate?.complete(Unit)
+
+        assertEquals(encode(stateInfo), answer.await()?.bodyText())
+    }
+
+    @Test
+    fun aRequestGivesUpWhenTheConnectionDoesntComeBack() = runTest {
+        val connection = connectedOverBle()
+        connection.pause()
+        runCurrent()
+
+        assertNull(connection.requestOverBle("GET /json/si".encodeToByteArray()))
     }
 
     @Test

@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -199,7 +200,10 @@ class WifiOrBleConnection(
     }
 
     override suspend fun requestOverBle(data: ByteArray, timeout: Duration): BleMessage? {
-        if (ble == null || bleStatus.value != WebsocketStatus.CONNECTED) return null
+        if (ble == null || link.value.transport != DeviceTransport.BLE) return null
+        // After a pause, the board is only being connected again. A page doesn't wait for that: e.g. it uploads a file
+        // as soon as the phone's file picker, which paused the app, has closed
+        withTimeoutOrNull(RECONNECT_TIMEOUT) { bleStatus.first { it == WebsocketStatus.CONNECTED } } ?: return null
         return ble.request(data, timeout)
     }
 
@@ -303,6 +307,7 @@ class WifiOrBleConnection(
         const val STATE_INFO_REQUEST = "GET /json/si"
         const val STATE_PATCH_REQUEST = "POST /json/si"
         const val STATE_BUFFER = 8
+        val RECONNECT_TIMEOUT = 15.seconds
 
         fun combinedStatus(wifi: WebsocketStatus, ble: WebsocketStatus): WebsocketStatus = when {
             wifi == WebsocketStatus.CONNECTED || ble == WebsocketStatus.CONNECTED -> WebsocketStatus.CONNECTED
