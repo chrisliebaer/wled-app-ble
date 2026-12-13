@@ -175,7 +175,8 @@ struct DeviceListViewSnapshotTests {
                 ),
                 websocketStatus: .connected,
                 updateVersionTag: nil,
-                link: links[onlineDevice.macAddress] ?? wifiLink
+                link: links[onlineDevice.macAddress] ?? wifiLink,
+                broadcast: nil
             )
         )
         database.deviceConnectionManager.updateDeviceState(
@@ -202,7 +203,8 @@ struct DeviceListViewSnapshotTests {
                 stateInfo: nil,
                 websocketStatus: .disconnected,
                 updateVersionTag: nil,
-                link: links[offlineDevice.macAddress] ?? wifiLink
+                link: links[offlineDevice.macAddress] ?? wifiLink,
+                broadcast: nil
             )
         )
         database.deviceConnectionManager.updateDeviceState(
