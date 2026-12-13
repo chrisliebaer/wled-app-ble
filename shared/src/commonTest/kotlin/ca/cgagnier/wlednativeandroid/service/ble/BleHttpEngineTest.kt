@@ -60,6 +60,22 @@ class BleHttpEngineTest {
     }
 
     @Test
+    fun aKeptScriptIsUsedWithoutAskingTheBoard() = runTest {
+        get("/settings/common.js")
+        etag = "2"
+
+        assertEquals("/settings/common.js version 1", get("/settings/common.js").bodyAsText())
+        assertEquals(listOf("aa GET /settings/common.js"), sent)
+    }
+
+    @Test
+    fun aGeneratedScriptWithoutETagIsAlwaysSentInFull() = runTest {
+        repeat(2) { get("/json/s.js?p=0") }
+
+        assertEquals(2, sent.size)
+    }
+
+    @Test
     fun aNewVersionReplacesTheKeptPage() = runTest {
         get("/")
         etag = "2"

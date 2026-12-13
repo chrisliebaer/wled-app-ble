@@ -19,6 +19,7 @@ import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.InternalAPI
 import org.koin.core.qualifier.named
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** The [bleHttpClient] in Koin; the unnamed `HttpClient` is the Wi-Fi one. */
@@ -47,7 +48,7 @@ class BleHttpEngine(private val request: suspend (mac: String, line: String) -> 
         return HttpResponseData(
             statusCode = HttpStatusCode.fromValue(message.status),
             requestTime = GMTDate(),
-            headers = responseHeaders(message),
+            headers = responseHeaders(message, data.url.encodedPath),
             version = HttpProtocolVersion.HTTP_1_1,
             body = ByteReadChannel(message.body),
             callContext = context,
@@ -61,21 +62,33 @@ class BleHttpEngine(private val request: suspend (mac: String, line: String) -> 
         return data.headers[HttpHeaders.IfNoneMatch]?.let { "$line $it" } ?: line
     }
 
-    /** The board's header lines; only content with an ETag may be kept, and it's checked each time, as over HTTP. */
-    private fun responseHeaders(message: BleMessage): Headers = Headers.build {
+    /**
+     * The board's header lines, and how long the content may be kept: pages are checked with their ETag each time, as
+     * over HTTP, but scripts, styles and icons only after [FILE_LIFETIME], because every check is a round trip over
+     * BLE and every settings page loads them. Content without an ETag isn't kept.
+     */
+    private fun responseHeaders(message: BleMessage, path: String): Headers = Headers.build {
         message.headers.forEach { (name, value) -> append(name, value) }
-        append(HttpHeaders.CacheControl, if (contains(HttpHeaders.ETag)) "no-cache" else "no-store")
+        val cacheControl = when {
+            !contains(HttpHeaders.ETag) -> "no-store"
+            FILE_TYPES.any { path.endsWith(it) } -> "max-age=${FILE_LIFETIME.inWholeSeconds}"
+            else -> "no-cache"
+        }
+        append(HttpHeaders.CacheControl, cacheControl)
     }
 
     companion object {
         /** The MAC address of the device a request is for. */
         val DEVICE_MAC = AttributeKey<String>("WledDeviceMac")
+
+        private val FILE_TYPES = listOf(".js", ".css", ".ico")
+        private val FILE_LIFETIME = 10.minutes
     }
 }
 
 /**
- * A client over [BleHttpEngine] that keeps web pages and files in memory ([HttpCache]): it sends their ETag with the
- * next request, and uses what it kept when the board answers 304. One client serves all devices.
+ * A client over [BleHttpEngine] that keeps web pages and files in memory ([HttpCache]): it sends their ETag with a
+ * later request, and uses what it kept when the board answers 304. One client serves all devices.
  */
 fun bleHttpClient(request: suspend (mac: String, line: String) -> BleMessage?): HttpClient =
     HttpClient(BleHttpEngine(request)) { install(HttpCache) }
