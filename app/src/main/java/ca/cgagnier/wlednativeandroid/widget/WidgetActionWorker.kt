@@ -26,6 +26,9 @@ import org.koin.core.component.inject
  * network while Battery Saver is on: the request stalls until the app is opened. Expedited work
  * with a network constraint is exempt from Battery Saver, Doze and App Standby network
  * restrictions, so the tap reaches the device right away.
+ *
+ * Work that only listens for a board's broadcast ([WidgetActionRequest.isBroadcastOnly]) has no such constraint: it has
+ * to run without a network, or when Android doesn't let the app use mobile data in the background.
  */
 class WidgetActionWorker(appContext: Context, params: WorkerParameters) :
     CoroutineWorker(appContext, params),
@@ -42,10 +45,13 @@ class WidgetActionWorker(appContext: Context, params: WorkerParameters) :
         }
 
         val powerState = request.powerStateToSend(System.currentTimeMillis())
-        if (powerState != null) {
-            widgetManager.toggleState(applicationContext, glanceId, powerState)
-        } else {
-            widgetManager.refreshWidget(applicationContext, glanceId)
+        when {
+            request.isBroadcastOnly ->
+                widgetManager.refreshFromBroadcast(applicationContext, glanceId, request.requestedAtMillis)
+
+            powerState != null -> widgetManager.toggleState(applicationContext, glanceId, powerState)
+
+            else -> widgetManager.refreshWidget(applicationContext, glanceId)
         }
         return Result.success()
     }
@@ -76,9 +82,10 @@ class WidgetActionWorker(appContext: Context, params: WorkerParameters) :
 
         internal fun enqueue(context: Context, request: WidgetActionRequest) {
             // The network constraint is what exempts expedited work from Battery Saver.
+            val networkType = if (request.isBroadcastOnly) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED
             val workRequest = OneTimeWorkRequestBuilder<WidgetActionWorker>()
                 .setInputData(request.toInputData())
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(networkType).build())
                 .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
                 .build()
             WorkManager.getInstance(context)

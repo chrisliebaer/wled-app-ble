@@ -11,14 +11,18 @@ import ca.cgagnier.wlednativeandroid.repository.DeviceRepository
 import ca.cgagnier.wlednativeandroid.service.api.ApiResponse
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApi
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
+import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -37,6 +41,7 @@ class WledWidgetManagerTest {
     private lateinit var deviceRepository: DeviceRepository
     private lateinit var widgetStorage: FakeWidgetStorage
     private lateinit var widgetManager: WledWidgetManager
+    private var readBroadcast: suspend (String) -> BleBroadcast? = { null }
 
     @BeforeEach
     fun setUp() {
@@ -46,7 +51,7 @@ class WledWidgetManagerTest {
         deviceApiFactory = mockk()
         deviceRepository = mockk()
         widgetStorage = FakeWidgetStorage()
-        widgetManager = WledWidgetManager(deviceApiFactory, deviceRepository, widgetStorage)
+        widgetManager = WledWidgetManager(deviceApiFactory, deviceRepository, widgetStorage) { readBroadcast(it) }
     }
 
     @Test
@@ -140,6 +145,97 @@ class WledWidgetManagerTest {
         assertNotNull(saved)
         assertTrue(saved!!.isOnline)
         assertEquals(WifiSignalLevel.FAIR, saved.signalLevel)
+    }
+
+    /** A widget of a device paired over BLE that answers over Wi-Fi with [answer], or not at all (null). */
+    private fun registerPairedWidget(answer: State?): GlanceId {
+        val glanceId = registerWidget(mac = "AA1122334455", address = "192.168.1.10", isOn = false)
+        coEvery { deviceRepository.findDeviceByMacAddress("AA1122334455") } returns
+            Device(macAddress = "AA1122334455", address = "192.168.1.10", originalName = "Lamp", bleId = "BLE-1")
+        every { deviceApiFactory.create(any<String>(), any()) } returns mockk<DeviceApi> {
+            coEvery { postJson(any()) } coAnswers {
+                delay(1_000L)
+                answer?.let { ApiResponse(code = 200, body = it) } ?: throw java.io.IOException("Connect timeout")
+            }
+        }
+        return glanceId
+    }
+
+    private val broadcast =
+        BleBroadcast(isOn = true, isBusy = false, brightness = 128, color = listOf(255, 0, 0), rssi = -71)
+
+    @Test
+    fun `refreshWidget shows the broadcast when Wi-Fi gives no answer`() = runTest {
+        val glanceId = registerPairedWidget(answer = null)
+        readBroadcast = { id -> broadcast.takeIf { id == "BLE-1" } }
+
+        widgetManager.refreshWidget(context, glanceId)
+
+        val saved = widgetStorage.savedUpdates.getValue(glanceId)
+        assertTrue(saved.isOnline)
+        assertTrue(saved.isOn)
+        assertEquals(-71, saved.bleRssi)
+    }
+
+    @Test
+    fun `refreshWidget prefers the answer over Wi-Fi`() = runTest {
+        val glanceId = registerPairedWidget(answer = onlineState(isOn = false))
+        readBroadcast = { broadcast }
+
+        widgetManager.refreshWidget(context, glanceId)
+
+        val saved = widgetStorage.savedUpdates.getValue(glanceId)
+        assertFalse(saved.isOn)
+        assertNull(saved.bleRssi)
+    }
+
+    @Test
+    fun `refreshWidget doesn't wait for a broadcast once Wi-Fi has answered`() = runTest {
+        val glanceId = registerPairedWidget(answer = onlineState(isOn = true))
+        readBroadcast = { awaitCancellation() }
+
+        widgetManager.refreshWidget(context, glanceId)
+
+        assertEquals(1_000L, currentTime)
+    }
+
+    @Test
+    fun `refreshWidget shows offline when neither Wi-Fi nor a broadcast arrives`() = runTest {
+        val glanceId = registerPairedWidget(answer = null)
+
+        widgetManager.refreshWidget(context, glanceId)
+
+        assertFalse(widgetStorage.savedUpdates.getValue(glanceId).isOnline)
+    }
+
+    @Test
+    fun `refreshFromBroadcast shows the broadcast without asking over Wi-Fi`() = runTest {
+        val glanceId = registerPairedWidget(answer = null)
+        readBroadcast = { broadcast }
+
+        widgetManager.refreshFromBroadcast(context, glanceId, requestedAtMillis = Long.MAX_VALUE)
+
+        assertEquals(-71, widgetStorage.savedUpdates.getValue(glanceId).bleRssi)
+        verify(exactly = 0) { deviceApiFactory.create(any<String>(), any()) }
+    }
+
+    @Test
+    fun `refreshFromBroadcast shows offline when the board isn't heard`() = runTest {
+        val glanceId = registerPairedWidget(answer = null)
+
+        widgetManager.refreshFromBroadcast(context, glanceId, requestedAtMillis = Long.MAX_VALUE)
+
+        assertFalse(widgetStorage.savedUpdates.getValue(glanceId).isOnline)
+    }
+
+    @Test
+    fun `refreshFromBroadcast keeps an update that arrived meanwhile`() = runTest {
+        val glanceId = registerPairedWidget(answer = null)
+        readBroadcast = { broadcast }
+
+        widgetManager.refreshFromBroadcast(context, glanceId, requestedAtMillis = 0L)
+
+        assertNull(widgetStorage.savedUpdates[glanceId])
     }
 
     @Test

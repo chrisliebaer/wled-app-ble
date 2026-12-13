@@ -16,7 +16,11 @@ import ca.cgagnier.wlednativeandroid.model.resolveDeviceName
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.repository.DeviceRepository
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
+import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
+import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcastReader
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerializationException
@@ -64,15 +68,18 @@ internal object GlanceWidgetStorage : WidgetStorage {
     }
 }
 
+/** @param readBroadcast Listens for the broadcast of the board with this BLE id ([BleBroadcastReader.read]). */
 class WledWidgetManager internal constructor(
     private val deviceApiFactory: DeviceApiFactory,
     private val deviceRepository: DeviceRepository,
     private val widgetStorage: WidgetStorage,
+    private val readBroadcast: suspend (bleId: String) -> BleBroadcast?,
 ) {
     constructor(
         deviceApiFactory: DeviceApiFactory,
         deviceRepository: DeviceRepository,
-    ) : this(deviceApiFactory, deviceRepository, GlanceWidgetStorage)
+        readBroadcast: suspend (bleId: String) -> BleBroadcast?,
+    ) : this(deviceApiFactory, deviceRepository, GlanceWidgetStorage, readBroadcast)
 
     companion object {
         private const val TAG = "WledWidgetManager"
@@ -142,80 +149,112 @@ class WledWidgetManager internal constructor(
         }
     }
 
+    /**
+     * Asks the device over Wi-Fi and listens for its broadcast meanwhile: without an answer, the widget shows what the
+     * board broadcasts, and "offline" only when neither arrives.
+     */
     suspend fun refreshWidget(context: Context, glanceId: GlanceId) {
         val stateData = widgetStorage.getWidgetState(context, glanceId) ?: return
+        val device = deviceRepository.findDeviceByMacAddress(stateData.macAddress)
 
-        try {
-            sendRequestAndUpdateData(stateData, context)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            Log.e(TAG, "Exception updating widget ${stateData.address}", e)
-            val newData = stateData.copy(
-                isOnline = false,
-                signalLevel = WifiSignalLevel.OFFLINE,
-                lastUpdated = System.currentTimeMillis(),
-            )
-            updateWidgetsForMacAddress(context, stateData.macAddress, newData)
+        coroutineScope {
+            val nearby = async {
+                broadcastState(context, stateData, device)?.also { updateWidgetsForMacAddress(context, it) }
+            }
+            val answer = sendRequest(context, stateData, device)
+            if (answer != null) {
+                nearby.cancelAndJoin()
+                updateWidgetsForMacAddress(context, answer)
+            } else if (nearby.await() == null) {
+                updateWidgetsForMacAddress(context, stateData.offline())
+            }
         }
+    }
+
+    suspend fun isPairedOverBle(context: Context, glanceId: GlanceId): Boolean {
+        val mac = getAssignedDeviceMac(context, glanceId) ?: return false
+        return !deviceRepository.findDeviceByMacAddress(mac)?.bleId.isNullOrEmpty()
+    }
+
+    /**
+     * Shows what the board broadcasts, or "offline" when it isn't heard. Skipped when the widget was updated after
+     * [requestedAtMillis]: [refreshWidget] runs at the same time if the app may use the network.
+     */
+    suspend fun refreshFromBroadcast(context: Context, glanceId: GlanceId, requestedAtMillis: Long) {
+        val stateData = widgetStorage.getWidgetState(context, glanceId) ?: return
+        val device = deviceRepository.findDeviceByMacAddress(stateData.macAddress)
+        val newData = broadcastState(context, stateData, device) ?: stateData.offline()
+
+        val current = widgetStorage.getWidgetState(context, glanceId)
+        if (current?.macAddress != stateData.macAddress || current.lastUpdated >= requestedAtMillis) return
+        updateWidgetsForMacAddress(context, newData)
     }
 
     suspend fun toggleState(context: Context, glanceId: GlanceId, targetState: Boolean) {
         val stateData = widgetStorage.getWidgetState(context, glanceId) ?: return
+        val device = deviceRepository.findDeviceByMacAddress(stateData.macAddress)
 
-        try {
-            sendRequestAndUpdateData(
-                stateData,
-                context,
-                JsonPost(isOn = targetState, verbose = true),
-            )
+        val answer = sendRequest(context, stateData, device, JsonPost(isOn = targetState, verbose = true))
+        updateWidgetsForMacAddress(context, answer ?: stateData.offline())
+    }
+
+    private fun WidgetStateData.offline(): WidgetStateData = copy(
+        isOnline = false,
+        signalLevel = WifiSignalLevel.OFFLINE,
+        lastUpdated = System.currentTimeMillis(),
+    )
+
+    /** The device's state from its board's broadcast; null when it isn't paired over BLE or not in range. */
+    private suspend fun broadcastState(
+        context: Context,
+        widgetData: WidgetStateData,
+        device: Device?,
+    ): WidgetStateData? {
+        val broadcast = device?.bleId?.takeIf { it.isNotEmpty() }?.let { readBroadcast(it) } ?: return null
+        val snapshot = createWidgetSnapshotFromState(
+            device = device,
+            targetAddress = device.address,
+            defaultName = context.getString(R.string.default_device_name),
+            state = broadcast.state,
+            isOnline = true,
+            fallbackColor = android.graphics.Color.WHITE,
+        )
+        return widgetData.withSnapshot(snapshot.copy(bleRssi = broadcast.rssi))
+    }
+
+    /** Sends [jsonPost] over Wi-Fi and returns the device's new state; null when it gives no usable answer. */
+    private suspend fun sendRequest(
+        context: Context,
+        widgetData: WidgetStateData,
+        device: Device?,
+        jsonPost: JsonPost = JsonPost(verbose = true),
+    ): WidgetStateData? {
+        val targetAddress = device?.address ?: widgetData.address
+        val response = try {
+            deviceApiFactory.create(targetAddress, WIDGET_REQUEST_TIMEOUT_SECONDS).postJson(jsonPost)
         } catch (e: CancellationException) {
             throw e
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            Log.e(TAG, "Exception toggling widget ${stateData.macAddress}", e)
-            val newData = stateData.copy(
-                isOnline = false,
-                signalLevel = WifiSignalLevel.OFFLINE,
-                lastUpdated = System.currentTimeMillis(),
-            )
-            updateWidgetsForMacAddress(context, stateData.macAddress, newData)
+            Log.e(TAG, "No answer for widget ${widgetData.macAddress}", e)
+            return null
         }
+        val body = response.body?.takeIf { response.isSuccessful } ?: return null
+        val snapshot = createWidgetSnapshotFromState(
+            device = device,
+            targetAddress = targetAddress,
+            defaultName = context.getString(R.string.default_device_name),
+            state = body,
+            isOnline = true,
+            macAddress = widgetData.macAddress,
+            fallbackIsOn = jsonPost.isOn ?: widgetData.isOn,
+            fallbackColor = android.graphics.Color.WHITE,
+            fallbackSignalLevel = widgetData.signalLevel,
+        )
+        return widgetData.withSnapshot(snapshot)
     }
 
-    private suspend fun sendRequestAndUpdateData(
-        widgetData: WidgetStateData,
-        context: Context,
-        jsonPost: JsonPost = JsonPost(verbose = true),
-    ) {
-        val device = deviceRepository.findDeviceByMacAddress(widgetData.macAddress)
-        val targetAddress = device?.address ?: widgetData.address
-
-        val api = deviceApiFactory.create(targetAddress, WIDGET_REQUEST_TIMEOUT_SECONDS)
-        val response = api.postJson(jsonPost)
-
-        val body = response.body
-        if (response.isSuccessful && body != null) {
-            val snapshot = createWidgetSnapshotFromState(
-                device = device,
-                targetAddress = targetAddress,
-                defaultName = context.getString(R.string.default_device_name),
-                state = body,
-                isOnline = true,
-                macAddress = widgetData.macAddress,
-                fallbackIsOn = jsonPost.isOn ?: widgetData.isOn,
-                fallbackColor = android.graphics.Color.WHITE,
-                fallbackSignalLevel = widgetData.signalLevel,
-            )
-            updateWidgetsForMacAddress(context, widgetData.macAddress, widgetData.withSnapshot(snapshot))
-        } else {
-            val newData = widgetData.copy(
-                isOnline = false,
-                signalLevel = WifiSignalLevel.OFFLINE,
-                lastUpdated = System.currentTimeMillis(),
-            )
-            updateWidgetsForMacAddress(context, widgetData.macAddress, newData)
-        }
-    }
+    private suspend fun updateWidgetsForMacAddress(context: Context, newData: WidgetStateData) =
+        updateWidgetsForMacAddress(context, newData.macAddress, newData)
 
     /**
      * Updates all widgets that share the given MAC address with the new state data.

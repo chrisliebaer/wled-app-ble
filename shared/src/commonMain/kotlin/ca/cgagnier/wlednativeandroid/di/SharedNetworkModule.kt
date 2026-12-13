@@ -6,6 +6,7 @@ import ca.cgagnier.wlednativeandroid.service.api.defaultJson
 import ca.cgagnier.wlednativeandroid.service.api.github.GithubApi
 import ca.cgagnier.wlednativeandroid.service.api.github.GithubApiEndpoints
 import ca.cgagnier.wlednativeandroid.service.api.github.KtorGithubApiEndpoints
+import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcastReader
 import ca.cgagnier.wlednativeandroid.service.ble.BleConnectionFactory
 import ca.cgagnier.wlednativeandroid.service.ble.BleScanner
 import ca.cgagnier.wlednativeandroid.service.ble.BluetoothAvailability
@@ -36,6 +37,7 @@ internal val sharedNetworkModule: Module
         // happen while the setting is on and the phone allows it (BluetoothPlatformState is bound per platform)
         single { BluetoothAvailability(get<UserPreferencesRepository>().bluetoothEnabled, get()) }
         single<BleScanner> { GatedBleScanner(KableBleScanner(), get<BluetoothAvailability>().availability) }
+        single { BleBroadcastReader(get(), get<BluetoothAvailability>().availability, get()) }
         single<BleConnectionFactory> {
             GatedBleConnectionFactory(KableBleConnectionFactory(), get<BluetoothAvailability>().availability)
         }

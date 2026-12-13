@@ -22,6 +22,7 @@ import ca.cgagnier.wlednativeandroid.service.WidgetStateSync
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.service.api.createHttpClient
 import ca.cgagnier.wlednativeandroid.service.ble.AndroidBluetoothPlatformState
+import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcastReader
 import ca.cgagnier.wlednativeandroid.service.ble.BluetoothPlatformState
 import ca.cgagnier.wlednativeandroid.service.bleupdate.BleFirmwareUpdate
 import ca.cgagnier.wlednativeandroid.service.bleupdate.BleUpdateNotifications
@@ -114,7 +115,7 @@ val appModule: Module = module {
     singleOf(::DeepLinkHandler)
     singleOf(::ChangelogProvider)
     single {
-        WledWidgetManager(get(), get())
+        WledWidgetManager(get(), get(), get<BleBroadcastReader>()::read)
     }
     single {
         val context = androidContext()

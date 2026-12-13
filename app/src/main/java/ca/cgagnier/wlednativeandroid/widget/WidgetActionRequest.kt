@@ -9,14 +9,20 @@ import androidx.work.Data
  * @param appWidgetId The widget that was tapped.
  * @param targetIsOn The power state to send, or null to only refresh the widget.
  * @param requestedAtMillis When the tap happened.
+ * @param isBroadcastOnly Only listen for the board's broadcast over BLE, which works without a network.
  */
 internal data class WidgetActionRequest(
     val appWidgetId: Int,
     val targetIsOn: Boolean?,
     val requestedAtMillis: Long = System.currentTimeMillis(),
+    val isBroadcastOnly: Boolean = false,
 ) {
     val uniqueWorkName: String
-        get() = if (targetIsOn != null) "widget-power-$appWidgetId" else "widget-refresh-$appWidgetId"
+        get() = when {
+            isBroadcastOnly -> "widget-broadcast-$appWidgetId"
+            targetIsOn != null -> "widget-power-$appWidgetId"
+            else -> "widget-refresh-$appWidgetId"
+        }
 
     /**
      * The power state to send to the device, or null if the widget should only be refreshed.
@@ -30,6 +36,7 @@ internal data class WidgetActionRequest(
     fun toInputData(): Data = Data.Builder()
         .putInt(KEY_APP_WIDGET_ID, appWidgetId)
         .putLong(KEY_REQUESTED_AT, requestedAtMillis)
+        .putBoolean(KEY_BROADCAST_ONLY, isBroadcastOnly)
         .apply { targetIsOn?.let { putBoolean(KEY_TARGET_IS_ON, it) } }
         .build()
 
@@ -39,6 +46,7 @@ internal data class WidgetActionRequest(
         private const val KEY_APP_WIDGET_ID = "appWidgetId"
         private const val KEY_TARGET_IS_ON = "targetIsOn"
         private const val KEY_REQUESTED_AT = "requestedAt"
+        private const val KEY_BROADCAST_ONLY = "broadcastOnly"
 
         fun fromInputData(data: Data): WidgetActionRequest? {
             val appWidgetId = data.getInt(KEY_APP_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
@@ -47,6 +55,7 @@ internal data class WidgetActionRequest(
                 appWidgetId = appWidgetId,
                 targetIsOn = data.keyValueMap[KEY_TARGET_IS_ON] as? Boolean,
                 requestedAtMillis = data.getLong(KEY_REQUESTED_AT, 0L),
+                isBroadcastOnly = data.getBoolean(KEY_BROADCAST_ONLY, false),
             )
         }
     }
