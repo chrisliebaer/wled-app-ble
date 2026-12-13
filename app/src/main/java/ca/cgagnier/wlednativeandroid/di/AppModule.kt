@@ -23,6 +23,9 @@ import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.service.api.createHttpClient
 import ca.cgagnier.wlednativeandroid.service.ble.AndroidBluetoothPlatformState
 import ca.cgagnier.wlednativeandroid.service.ble.BluetoothPlatformState
+import ca.cgagnier.wlednativeandroid.service.bleupdate.BleFirmwareUpdate
+import ca.cgagnier.wlednativeandroid.service.bleupdate.BleUpdateNotifications
+import ca.cgagnier.wlednativeandroid.service.bleupdate.BleUpdateService
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncManager
 import ca.cgagnier.wlednativeandroid.ui.ChangelogViewModel
 import ca.cgagnier.wlednativeandroid.ui.MainViewModel
@@ -147,6 +150,12 @@ val appModule: Module = module {
         )
     } onClose {
         it?.destroy()
+    }
+
+    single { BleUpdateNotifications(androidContext()) }
+    single {
+        val context = androidContext()
+        BleFirmwareUpdate(scope = get(), notifications = get(), startService = { BleUpdateService.start(context) })
     }
 
     viewModelOf(::MainViewModel)

@@ -6,18 +6,24 @@ import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
 import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 /** How [DeviceConnectionManager] handles devices paired over BLE. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -61,6 +67,46 @@ class DeviceConnectionManagerBleTest {
         advanceUntilIdle()
 
         assertEquals(1, oldConnection.destroyCallCount)
+    }
+
+    /** The app goes to the background during a request; returns the connection and manager once it would be paused. */
+    private fun TestScope.inBackgroundDuringARequest(): Pair<DeviceConnectionManager, FakeDeviceConnection> {
+        val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+        val connection = factory.createdConnections.getValue(ADDRESS)
+        connection.bleGate = CompletableDeferred()
+        backgroundScope.launch { manager.requestOverBle(MAC, "POST /update".encodeToByteArray()) }
+        runCurrent()
+        manager.onBackground()
+        advanceTimeBy(60.seconds)
+        return manager to connection
+    }
+
+    @Test
+    fun inTheBackgroundARequestOverBleCanFinish() = runTest {
+        val (manager, _) = inBackgroundDuringARequest()
+
+        assertFalse(manager.isPaused.value)
+    }
+
+    @Test
+    fun theConnectionsPauseAfterTheRequestHasFinished() = runTest {
+        val (manager, connection) = inBackgroundDuringARequest()
+
+        connection.bleGate?.complete(Unit)
+        runCurrent()
+
+        assertTrue(manager.isPaused.value)
+    }
+
+    @Test
+    fun comingBackDuringTheRequestKeepsTheConnections() = runTest {
+        val (manager, connection) = inBackgroundDuringARequest()
+        manager.onForeground()
+
+        connection.bleGate?.complete(Unit)
+        advanceTimeBy(60.seconds)
+
+        assertFalse(manager.isPaused.value)
     }
 
     @Test

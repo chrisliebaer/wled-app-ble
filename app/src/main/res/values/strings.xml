@@ -270,5 +270,10 @@
     <string name="holiday_theme_automatic">Automatic</string>
     <string name="holiday_theme_winter_holidays">Winter Holidays</string>
     <string name="holiday_theme_new_year">New Year</string>
+    <string name="ble_update_running">Updating %1$s</string>
+    <string name="ble_update_successful">%1$s was updated</string>
+    <string name="ble_update_failed">Updating %1$s failed</string>
+    <string name="ble_update_connection_lost">The connection to the board was lost.</string>
+    <string name="ble_update_channel">Firmware updates over Bluetooth</string>
 
 </resources>

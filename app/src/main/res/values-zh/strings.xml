@@ -264,5 +264,10 @@
     <string name="holiday_theme_automatic">自动</string>
     <string name="holiday_theme_winter_holidays">冬季节日</string>
     <string name="holiday_theme_new_year">新年</string>
+    <string name="ble_update_running">正在更新 %1$s</string>
+    <string name="ble_update_successful">%1$s 已更新</string>
+    <string name="ble_update_failed">更新 %1$s 失败</string>
+    <string name="ble_update_connection_lost">与设备的连接已断开。</string>
+    <string name="ble_update_channel">通过蓝牙更新固件</string>
 
 </resources>

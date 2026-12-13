@@ -269,5 +269,10 @@
     <string name="holiday_theme_automatic">Automatisch</string>
     <string name="holiday_theme_winter_holidays">Winterfeiertage</string>
     <string name="holiday_theme_new_year">Neujahr</string>
+    <string name="ble_update_running">%1$s wird aktualisiert</string>
+    <string name="ble_update_successful">%1$s wurde aktualisiert</string>
+    <string name="ble_update_failed">Aktualisierung von %1$s fehlgeschlagen</string>
+    <string name="ble_update_connection_lost">Die Verbindung zum Gerät wurde unterbrochen.</string>
+    <string name="ble_update_channel">Firmware-Updates über Bluetooth</string>
 
 </resources>

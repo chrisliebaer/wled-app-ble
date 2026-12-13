@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
@@ -88,6 +89,9 @@ class DeviceConnectionManager(
 
     private val _isPaused = MutableStateFlow(false)
     val isPaused: StateFlow<Boolean> = _isPaused.asStateFlow()
+
+    /** Number of requests over BLE that wait for their answer: [onBackground] lets them finish. */
+    private val runningBleRequests = MutableStateFlow(0)
 
     private class DeviceSession(
         var address: String,
@@ -568,6 +572,7 @@ class DeviceConnectionManager(
             pauseJob?.cancel()
             pauseJob = managerScope.launch {
                 delay(config.backgroundPauseDelayMs)
+                runningBleRequests.first { it == 0 } // E.g. a firmware update
                 val connections = synchronized(lock) {
                     if (!isActive) return@launch
                     _isPaused.value = true
@@ -650,7 +655,7 @@ class DeviceConnectionManager(
         onProgress: (Int) -> Unit = {},
     ): BleMessage? {
         val connection = synchronized(lock) { sessions[mac]?.connection } ?: return null
-        return connection.requestOverBle(data, timeout, onProgress)
+        return runningBleRequests.countWhile { connection.requestOverBle(data, timeout, onProgress) }
     }
 
     /**
@@ -788,6 +793,16 @@ class DeviceConnectionManager(
             connections
         }
         toDestroy.forEach { it.destroy() }
+    }
+}
+
+/** Counts [block] in this number while it runs. */
+private inline fun <T> MutableStateFlow<Int>.countWhile(block: () -> T): T {
+    update { it + 1 }
+    return try {
+        block()
+    } finally {
+        update { it - 1 }
     }
 }
 

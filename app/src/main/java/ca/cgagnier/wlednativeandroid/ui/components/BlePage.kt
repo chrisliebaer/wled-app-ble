@@ -10,6 +10,7 @@ import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.service.ble.BleHttpEngine
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
+import ca.cgagnier.wlednativeandroid.service.bleupdate.BleFirmwareUpdate
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 import io.ktor.client.HttpClient
@@ -114,7 +115,7 @@ const val BLE_BRIDGE_SCRIPT = """(() => {
     const status = document.getElementById("Noupd"); // "Updating...", shown by the page
     const fields = new FormData(form);
     onProgress = (percent) => {
-      status.textContent = "Updating... " + percent + "%. Please keep the app open and the phone near the board.";
+      status.textContent = "Updating... " + percent + "%. Please keep the phone near the board.";
     };
     onProgress(0);
     const path = "/update?skipValidation=" + fields.get("skipValidation");
@@ -321,6 +322,10 @@ class BlePageResponse(
     }
 }
 
+/** @see BleFirmwareUpdate.run */
+typealias UpdateRunner =
+    suspend (onProgress: (Int) -> Unit, send: suspend ((Int) -> Unit) -> BlePageResponse) -> BlePageResponse
+
 /**
  * Answers the requests of the device page over BLE, through [client]. Gzipped content is unzipped here (the web view
  * doesn't unzip what the app supplies). The page's POSTs (state changes, settings, uploads) arrive with their body
@@ -329,11 +334,13 @@ class BlePageResponse(
  * @param client Sends requests over BLE and keeps files ([ca.cgagnier.wlednativeandroid.service.ble.bleHttpClient]).
  * @param mac The device's MAC address.
  * @property updates The board's state and info after every change, for [BlePageBridge].
+ * @param runUpdate Runs a firmware update, so that it goes on without the page ([BleFirmwareUpdate.run]).
  */
 class BlePageLoader(
     private val client: HttpClient,
     private val mac: String,
     val updates: Flow<BleMessage> = emptyFlow(),
+    private val runUpdate: UpdateRunner = { onProgress, send -> send(onProgress) },
 ) {
 
     /**
@@ -349,6 +356,7 @@ class BlePageLoader(
         method.equals("GET", ignoreCase = true) -> send(HttpMethod.Get, path)
         !method.equals("POST", ignoreCase = true) -> error(BleProtocol.STATUS_METHOD_NOT_ALLOWED)
         body == null -> error(BleProtocol.STATUS_BAD_REQUEST)
+        path.startsWith("/update") -> runUpdate(onProgress) { send(HttpMethod.Post, path, body, it) }
         else -> send(HttpMethod.Post, path, body, onProgress)
     }
 

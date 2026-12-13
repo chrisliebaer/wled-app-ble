@@ -124,10 +124,14 @@ internal class FakeDeviceConnection(val address: String) : DeviceConnection {
         bleSeenNearbyCount++
     }
 
+    /** When set, [requestOverBle] waits for it, e.g. to observe what happens during a long request. */
+    var bleGate: CompletableDeferred<Unit>? = null
+
     override val bleUpdates = MutableSharedFlow<BleMessage>()
 
     override suspend fun requestOverBle(data: ByteArray, timeout: Duration, onProgress: (Int) -> Unit): BleMessage? {
         bleRequests += data.decodeToString()
+        bleGate?.await()
         return bleAnswer
     }
 

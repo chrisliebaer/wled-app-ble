@@ -17,6 +17,7 @@
 
 package ca.cgagnier.wlednativeandroid.ui.components
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
@@ -74,6 +75,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -95,6 +97,7 @@ import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_CLIENT
+import ca.cgagnier.wlednativeandroid.service.bleupdate.BleFirmwareUpdate
 import ca.cgagnier.wlednativeandroid.ui.components.LoadingState.Finished
 import ca.cgagnier.wlednativeandroid.ui.components.LoadingState.Loading
 import io.ktor.client.HttpClient
@@ -200,9 +203,15 @@ fun DeviceWebView(
     client.state = state
     client.navigator = navigator
     val bleHttpClient: HttpClient = koinInject(BLE_HTTP_CLIENT)
+    val firmwareUpdate: BleFirmwareUpdate = koinInject()
+    val currentDevice by rememberUpdatedState(device)
     client.blePageLoader = remember(connectionManager, bleHttpClient, device.macAddress) {
-        BlePageLoader(bleHttpClient, device.macAddress, connectionManager.bleUpdates(device.macAddress))
+        val updates = connectionManager.bleUpdates(device.macAddress)
+        BlePageLoader(bleHttpClient, device.macAddress, updates) { onProgress, send ->
+            firmwareUpdate.run(currentDevice, onProgress, send)
+        }
     }
+    AskForUpdateNotifications(firmwareUpdate)
     webViewViewModel.blePageLoader = client.blePageLoader
     chromeClient.state = state
     chromeClient.onShowFileChooserCallback = rememberFileChooserCallback(webViewViewModel)
@@ -298,6 +307,17 @@ fun DeviceWebView(
             }
         }
     }
+}
+
+/** Asks for the permission to show the notifications of a firmware update, when the first one starts. */
+@Composable
+private fun AskForUpdateNotifications(update: BleFirmwareUpdate) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val progress by update.progress.collectAsState()
+    val isRunning = progress != null
+    // Does nothing once the user has allowed it, or refused it twice
+    LaunchedEffect(isRunning) { if (isRunning) launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
 }
 
 @Composable
