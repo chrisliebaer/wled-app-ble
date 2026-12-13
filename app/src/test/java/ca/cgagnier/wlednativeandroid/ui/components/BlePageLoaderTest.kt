@@ -2,6 +2,7 @@ package ca.cgagnier.wlednativeandroid.ui.components
 
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
+import ca.cgagnier.wlednativeandroid.service.ble.bleHttpClient
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -15,14 +16,15 @@ class BlePageLoaderTest {
     private val sent = mutableListOf<String>()
     private val applied = mutableListOf<String>()
 
-    private fun loader(answer: BleMessage?) = BlePageLoader(
-        apply = { patch ->
+    private fun loader(answer: BleMessage?): BlePageLoader {
+        val client = bleHttpClient { _, line ->
+            sent += line
+            answer
+        }
+        return BlePageLoader(client, "aabbccddeeff") { patch ->
             applied += patch
             answer
-        },
-    ) { line ->
-        sent += line
-        answer
+        }
     }
 
     private fun json(text: String) = BleMessage(BleProtocol.STATUS_OK, text.encodeToByteArray())

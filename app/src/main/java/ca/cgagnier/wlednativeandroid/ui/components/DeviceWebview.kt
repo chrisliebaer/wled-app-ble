@@ -93,8 +93,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
+import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_CLIENT
 import ca.cgagnier.wlednativeandroid.ui.components.LoadingState.Finished
 import ca.cgagnier.wlednativeandroid.ui.components.LoadingState.Loading
+import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -193,9 +195,10 @@ fun DeviceWebView(
 
     client.state = state
     client.navigator = navigator
-    client.blePageLoader = remember(connectionManager, device.macAddress) {
-        BlePageLoader(apply = { patch -> connectionManager.applyOverBle(device.macAddress, patch) }) { line ->
-            connectionManager.requestOverBle(device.macAddress, line, BLE_PAGE_TIMEOUT)
+    val bleHttpClient: HttpClient = koinInject(BLE_HTTP_CLIENT)
+    client.blePageLoader = remember(connectionManager, bleHttpClient, device.macAddress) {
+        BlePageLoader(bleHttpClient, device.macAddress) { patch ->
+            connectionManager.applyOverBle(device.macAddress, patch)
         }
     }
     webViewViewModel.blePageLoader = client.blePageLoader

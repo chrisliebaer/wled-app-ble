@@ -2,6 +2,7 @@ package ca.cgagnier.wlednativeandroid.ui.components
 
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
+import ca.cgagnier.wlednativeandroid.service.ble.bleHttpClient
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -12,12 +13,10 @@ import org.junit.jupiter.api.Test
 class BlePageBridgeTest {
 
     private val applied = mutableListOf<String>()
-    private val loader = BlePageLoader(
-        apply = { patch ->
-            applied += patch
-            BleMessage(BleProtocol.STATUS_OK, """{"state":{}}""".encodeToByteArray())
-        },
-    ) { null }
+    private val loader = BlePageLoader(bleHttpClient { _, _ -> null }, "aabbccddeeff") { patch ->
+        applied += patch
+        BleMessage(BleProtocol.STATUS_OK, """{"state":{}}""".encodeToByteArray())
+    }
 
     private suspend fun reply(message: String, withLoader: Boolean = true): JsonObject =
         Json.parseToJsonElement(BlePageBridge().answer(message, loader.takeIf { withLoader }).text).jsonObject

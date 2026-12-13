@@ -4,9 +4,12 @@ import ca.cgagnier.wlednativeandroid.domain.AddressValidator
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManagerConfig
 import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
+import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_CLIENT
+import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_TIMEOUT
 import ca.cgagnier.wlednativeandroid.service.ble.DevicePairedBleBoardStore
 import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
 import ca.cgagnier.wlednativeandroid.service.ble.PairedBleBoardStore
+import ca.cgagnier.wlednativeandroid.service.ble.bleHttpClient
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncDeviceConfigService
 import ca.cgagnier.wlednativeandroid.service.update.DeviceUpdateManager
 import ca.cgagnier.wlednativeandroid.service.update.ReleaseService
@@ -50,5 +53,11 @@ internal val sharedDomainModule: Module
             )
         } onClose {
             it?.destroy()
+        }
+        single(BLE_HTTP_CLIENT) {
+            val connectionManager = get<DeviceConnectionManager>()
+            bleHttpClient { mac, line -> connectionManager.requestOverBle(mac, line, BLE_HTTP_TIMEOUT) }
+        } onClose {
+            it?.close()
         }
     }

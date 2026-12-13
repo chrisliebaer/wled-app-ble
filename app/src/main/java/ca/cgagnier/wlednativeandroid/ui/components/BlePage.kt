@@ -1,15 +1,24 @@
 package ca.cgagnier.wlednativeandroid.ui.components
 
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
+import ca.cgagnier.wlednativeandroid.service.ble.BleHttpEngine
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.cache.InvalidCacheStateException
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsBytes
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
@@ -22,8 +31,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.IOException
 import java.util.zip.GZIPInputStream
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * Host name ending of device pages loaded over BLE: `http://<mac>.wled-ble.invalid/`; only the app's web view answers
@@ -32,9 +39,6 @@ import kotlin.time.Duration.Companion.seconds
  * the phone.
  */
 const val BLE_PAGE_HOST_SUFFIX = ".wled-ble.invalid"
-
-/** How long one file of the page may take over BLE: the 40 KB page needs ~2,000 notifications at the smallest MTU. */
-val BLE_PAGE_TIMEOUT: Duration = 60.seconds
 
 /** Where the BLE bridge is available: pages loaded over BLE only ([blePageUrl]), never a Wi-Fi page. */
 const val BLE_BRIDGE_ORIGIN_RULE = "http://*$BLE_PAGE_HOST_SUFFIX"
@@ -156,51 +160,70 @@ class BlePageResponse(val status: Int, val mimeType: String, val body: ByteArray
 }
 
 /**
- * Answers the device page's requests over BLE: sends `GET <path>` with [request] and turns the board's answer into
- * a [BlePageResponse]. Gzipped content is unzipped here (the web view doesn't unzip what the app supplies), and
- * `ws` is set to -1 in the info, so the page doesn't try a WebSocket: over BLE there is none. The page's state
- * changes (`POST /json/si`) arrive with their body through [BlePageBridge] and go to [apply]; the settings PIN
- * (`POST /json/cfg`) goes to [request], with the body on the line after the request line.
+ * Answers the requests of the device page over BLE, through [client]. Gzipped content is unzipped here (the web view
+ * doesn't unzip what the app supplies), and `ws` is set to -1 in the info, so the page doesn't try a WebSocket: over
+ * BLE there is none. The page's POSTs arrive with their body through [BlePageBridge]: state changes (`/json/si`) go
+ * to [apply], the settings PIN (`/json/cfg`) to [client].
  *
+ * @param client Sends requests over BLE and keeps files ([ca.cgagnier.wlednativeandroid.service.ble.bleHttpClient]).
+ * @param mac The device's MAC address.
  * @param apply Applies a state patch over BLE; the board's state and info afterwards, or null without an answer.
- * @param request Sends a request line over BLE; null when there is no answer (BLE dropped, timeout).
  */
 class BlePageLoader(
-    private val apply: suspend (patch: String) -> BleMessage? = { null },
-    private val request: suspend (line: String) -> BleMessage?,
+    private val client: HttpClient,
+    private val mac: String,
+    private val apply: suspend (patch: String) -> BleMessage?,
 ) {
 
     /** @param body A POST's body ([BlePageBridge]); the web view's own requests have none. */
     suspend fun load(method: String, path: String, body: String? = null): BlePageResponse = when {
-        method.equals("GET", ignoreCase = true) -> answer(request("GET $path"), path)
+        method.equals("GET", ignoreCase = true) -> send(HttpMethod.Get, path)
         method.equals("POST", ignoreCase = true) -> post(path, body)
         else -> error(BleProtocol.STATUS_METHOD_NOT_ALLOWED)
     }
 
     /** Over HTTP, other paths take POSTs too; over BLE, the board only takes state changes and the settings PIN. */
-    private suspend fun post(path: String, body: String?): BlePageResponse {
-        val isState = path == STATE_INFO_PATH
-        val write = if (isState) body.orEmpty() else "POST $path\n$body"
-        return when {
-            !isState && path != CONFIG_PATH -> error(BleProtocol.STATUS_METHOD_NOT_ALLOWED)
-            body == null -> error(BleProtocol.STATUS_BAD_REQUEST)
-            write.encodeToByteArray().size > BleProtocol.MAX_WRITE_LENGTH -> error(STATUS_PAYLOAD_TOO_LARGE)
-            isState -> answer(apply(write), path)
-            else -> answer(request(write), path)
+    private suspend fun post(path: String, body: String?): BlePageResponse = when {
+        path != STATE_INFO_PATH && path != CONFIG_PATH -> error(BleProtocol.STATUS_METHOD_NOT_ALLOWED)
+        body == null -> error(BleProtocol.STATUS_BAD_REQUEST)
+        path == CONFIG_PATH -> send(HttpMethod.Post, path, body)
+        body.encodeToByteArray().size > BleProtocol.MAX_WRITE_LENGTH -> error(STATUS_PAYLOAD_TOO_LARGE)
+        else -> apply(body)?.let { answer(path, it.status, it.body) } ?: error(BleProtocol.STATUS_BUSY)
+    }
+
+    private suspend fun send(method: HttpMethod, path: String, body: String? = null): BlePageResponse = try {
+        val response = client.request(blePageUrl(mac).removeSuffix("/") + path) {
+            this.method = method
+            attributes.put(BleHttpEngine.DEVICE_MAC, mac)
+            body?.let { setBody(it) }
         }
+        answer(
+            path,
+            response.status.value,
+            response.bodyAsBytes(),
+            type = response.headers[HttpHeaders.ContentType],
+            encoding = response.headers[HttpHeaders.ContentEncoding],
+        )
+    } catch (e: InvalidCacheStateException) {
+        Log.w(TAG, "304 for $path, but nothing is kept", e)
+        error(STATUS_BAD_GATEWAY)
     }
 
     /** The board's answer to [path] as the web view gets it. */
-    private fun answer(message: BleMessage?, path: String): BlePageResponse {
-        if (message == null) return error(BleProtocol.STATUS_BUSY)
-        // The web view accepts no 1xx/3xx status here (304 only answers a request with an ETag, which isn't sent)
-        if (message.status !in ACCEPTED_STATUS) return error(STATUS_BAD_GATEWAY)
-        var body = message.body
-        if (message.headers["content-encoding"] == "gzip") body = gunzip(body) ?: return error(STATUS_BAD_GATEWAY)
-        if (message.isOk && path in INFO_PATHS) body = withoutWebSocket(body, path)
-        val type = message.headers["content-type"]?.substringBefore(';')?.trim()
+    private fun answer(
+        path: String,
+        status: Int,
+        content: ByteArray,
+        type: String? = null,
+        encoding: String? = null,
+    ): BlePageResponse {
+        if (status !in ACCEPTED_STATUS) return error(STATUS_BAD_GATEWAY)
+        var body = content
+        if (encoding == "gzip") body = gunzip(body) ?: return error(STATUS_BAD_GATEWAY)
+        if (status == BleProtocol.STATUS_OK && path in INFO_PATHS) body = withoutWebSocket(body, path)
+        val mimeType = type?.substringBefore(';')?.trim()
             ?: if (path.startsWith("/json")) JSON_TYPE else BINARY_TYPE
-        return BlePageResponse(message.status, type, body)
+        return BlePageResponse(status, mimeType, body)
     }
 
     private fun error(status: Int) = BlePageResponse(status, TEXT_TYPE)
@@ -230,6 +253,8 @@ class BlePageLoader(
         const val STATE_INFO_PATH = "/json/si"
         const val CONFIG_PATH = "/json/cfg"
         val INFO_PATHS = setOf(INFO_PATH, STATE_INFO_PATH)
+
+        /** The web view accepts no 1xx/3xx status here. */
         val ACCEPTED_STATUS = (200..299) + (400..599)
 
         /** What the board reports when it's built without WebSockets; the page then doesn't open one. */
@@ -237,6 +262,7 @@ class BlePageLoader(
     }
 }
 
+private const val TAG = "BlePage"
 private const val JSON_TYPE = "application/json"
 private const val TEXT_TYPE = "text/plain"
 private const val BINARY_TYPE = "application/octet-stream"

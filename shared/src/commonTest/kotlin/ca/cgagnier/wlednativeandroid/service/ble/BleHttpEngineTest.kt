@@ -1,0 +1,121 @@
+package ca.cgagnier.wlednativeandroid.service.ble
+
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.get
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class BleHttpEngineTest {
+
+    private val sent = mutableListOf<String>()
+    private var etag = "1"
+    private var locked = false
+
+    /** Answers like the board: 304 for the current ETag, the PIN page (401) while locked, JSON without an ETag. */
+    private val client = bleHttpClient { mac, line ->
+        sent += "$mac $line"
+        val (_, path, known) = line.split(' ') + ""
+        val headers = mapOf("etag" to etag, "content-type" to "text/html")
+        when {
+            path.startsWith("/json") -> message(200, "{}")
+            locked -> message(401, "PIN page")
+            known == etag -> BleMessage(304, ByteArray(0), mapOf("etag" to etag))
+            else -> message(200, "$path version $etag", headers)
+        }
+    }
+
+    private fun message(status: Int, text: String, headers: Map<String, String> = emptyMap()) =
+        BleMessage(status, text.encodeToByteArray(), headers)
+
+    private fun HttpRequestBuilder.device(mac: String) = attributes.put(BleHttpEngine.DEVICE_MAC, mac)
+
+    private suspend fun get(path: String, mac: String = "aa"): HttpResponse =
+        client.get("http://$mac.invalid$path") { device(mac) }
+
+    @Test
+    fun aRequestGoesToItsDeviceWithPathAndQuery() = runTest {
+        get("/json/palx?page=2", mac = "bb")
+
+        assertEquals(listOf("bb GET /json/palx?page=2"), sent)
+    }
+
+    @Test
+    fun theHeaderLinesBecomeHeaders() = runTest {
+        assertEquals("text/html", get("/").headers[HttpHeaders.ContentType])
+    }
+
+    @Test
+    fun aKeptPageIsUsedWhenTheBoardSaysItsCurrent() = runTest {
+        get("/settings/ui")
+        val again = get("/settings/ui")
+
+        assertEquals("200 /settings/ui version 1", "${again.status.value} ${again.bodyAsText()}")
+        assertEquals(listOf("aa GET /settings/ui", "aa GET /settings/ui 1"), sent)
+    }
+
+    @Test
+    fun aNewVersionReplacesTheKeptPage() = runTest {
+        get("/")
+        etag = "2"
+
+        assertEquals("/ version 2", get("/").bodyAsText())
+    }
+
+    @Test
+    fun aLockedPageShowsThePinPageInsteadOfTheKeptPage() = runTest {
+        get("/settings/ui")
+        locked = true
+
+        val answer = get("/settings/ui")
+
+        assertEquals("401 PIN page", "${answer.status.value} ${answer.bodyAsText()}")
+    }
+
+    @Test
+    fun aKeptPageIsNotUsedForAnotherDevice() = runTest {
+        get("/", mac = "aa")
+        get("/", mac = "bb")
+
+        assertEquals(listOf("aa GET /", "bb GET /"), sent)
+    }
+
+    @Test
+    fun contentWithoutETagIsAlwaysSentInFull() = runTest {
+        repeat(2) { get("/json/cfg") }
+
+        assertEquals(List(2) { "aa GET /json/cfg" }, sent)
+    }
+
+    @Test
+    fun aPostHasItsBodyOnTheNextLine() = runTest {
+        client.post("http://aa.invalid/json/cfg") {
+            device("aa")
+            setBody("{}")
+        }
+
+        assertEquals(listOf("aa POST /json/cfg\n{}"), sent)
+    }
+
+    @Test
+    fun aRequestTooLongForOneWriteIsNotSent() = runTest {
+        val answer = client.post("http://aa.invalid/json/cfg") {
+            device("aa")
+            setBody("a".repeat(BleProtocol.MAX_WRITE_LENGTH))
+        }
+
+        assertEquals(413 to emptyList(), answer.status.value to sent.toList())
+    }
+
+    @Test
+    fun noAnswerIsServiceUnavailable() = runTest {
+        val answer = bleHttpClient { _, _ -> null }.get("http://aa.invalid/") { device("aa") }
+
+        assertEquals(503, answer.status.value)
+    }
+}
