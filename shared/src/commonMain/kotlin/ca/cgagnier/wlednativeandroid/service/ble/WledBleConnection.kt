@@ -160,20 +160,39 @@ internal class WledBleConnection(
         }
     }
 
-    override suspend fun writeSi(json: String): Boolean = write(BleProtocol.SI_CHARACTERISTIC_UUID, json)
+    override suspend fun writeSi(json: String): Boolean =
+        write(BleProtocol.SI_CHARACTERISTIC_UUID, json.encodeToByteArray())
 
     override suspend fun request(line: String, timeout: Duration): BleMessage? = requestMutex.withLock {
         val current = session ?: return null
         // Drop an answer that arrived after an earlier request timed out
         while (current.answers.tryReceive().isSuccess) Unit
-        if (!write(BleProtocol.REQUEST_CHARACTERISTIC_UUID, line)) return null
+        val sent = requestWrites(line).all { write(BleProtocol.REQUEST_CHARACTERISTIC_UUID, it) }
+        if (!sent) return null
         withTimeoutOrNull(timeout) { current.answers.receive() }
     }
 
-    private suspend fun write(characteristicUuid: String, text: String): Boolean {
+    /**
+     * The writes for a request: the plain text if it fits in one, otherwise chunks like the board's answers, with the
+     * status bytes 0 (see [BleProtocol]). The board handles the request once all of it has arrived.
+     */
+    private fun requestWrites(request: String): List<ByteArray> {
+        val data = request.encodeToByteArray()
+        if (data.size <= BleProtocol.MAX_WRITE_LENGTH) return listOf(data)
+        val firstPart = BleProtocol.MAX_WRITE_LENGTH - BleProtocol.FIRST_CHUNK_HEADER_LENGTH
+        val length = ByteArray(Int.SIZE_BYTES) { (data.size shr it * Byte.SIZE_BITS).toByte() }
+        val first = byteArrayOf(BleProtocol.FLAG_FIRST.toByte(), 0, 0) + length + data.copyOfRange(0, firstPart)
+        val starts = firstPart until data.size step BleProtocol.MAX_WRITE_LENGTH - 1
+        return listOf(first) + starts.map { start ->
+            val end = minOf(start + BleProtocol.MAX_WRITE_LENGTH - 1, data.size)
+            val flags = if (end == data.size) BleProtocol.FLAG_LAST else 0
+            byteArrayOf(flags.toByte()) + data.copyOfRange(start, end)
+        }
+    }
+
+    private suspend fun write(characteristicUuid: String, data: ByteArray): Boolean {
         val current = session
         if (current == null || _status.value != BleStatus.CONNECTED) return false
-        val data = text.encodeToByteArray()
         if (data.size > BleProtocol.MAX_WRITE_LENGTH) {
             logger.w { "Not sent: ${data.size} bytes is over ${BleProtocol.MAX_WRITE_LENGTH}" }
             return false

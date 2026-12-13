@@ -29,8 +29,8 @@ internal val BLE_HTTP_TIMEOUT: Duration = 60.seconds
 
 /**
  * Sends a Ktor client's requests over BLE ([BleProtocol], Request characteristic) instead of a network: the request's
- * [DEVICE_MAC] says to which board, its URL only counts for the path. Requests take text bodies only, and must fit in
- * one BLE write (otherwise 413). Without an answer (BLE dropped, timeout), the response is 503.
+ * [DEVICE_MAC] says to which board, its URL only counts for the path. Requests take text bodies only. Without an
+ * answer (BLE dropped, timeout), the response is 503.
  *
  * @param request Sends a request line to a board over BLE; null when there is no answer.
  */
@@ -42,13 +42,8 @@ class BleHttpEngine(private val request: suspend (mac: String, line: String) -> 
     @InternalAPI
     override suspend fun execute(data: HttpRequestData): HttpResponseData {
         val context = callContext()
-        val line = requestLine(data)
-        val message = when {
-            line.encodeToByteArray().size > BleProtocol.MAX_WRITE_LENGTH ->
-                BleMessage(HttpStatusCode.PayloadTooLarge.value, ByteArray(0))
-
-            else -> request(data.attributes[DEVICE_MAC], line) ?: BleMessage(BleProtocol.STATUS_BUSY, ByteArray(0))
-        }
+        val message = request(data.attributes[DEVICE_MAC], requestLine(data))
+            ?: BleMessage(BleProtocol.STATUS_BUSY, ByteArray(0))
         return HttpResponseData(
             statusCode = HttpStatusCode.fromValue(message.status),
             requestTime = GMTDate(),

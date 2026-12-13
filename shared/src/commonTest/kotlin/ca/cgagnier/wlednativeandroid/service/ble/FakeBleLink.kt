@@ -22,6 +22,7 @@ internal class FakeBleLink : BleLink {
     var onWrite: suspend (characteristicUuid: String, text: String) -> Unit = { _, _ -> }
 
     val writes = mutableListOf<Pair<String, String>>()
+    val rawWrites = mutableListOf<ByteArray>()
     var isClosed = false
         private set
 
@@ -45,6 +46,7 @@ internal class FakeBleLink : BleLink {
         writeFailure?.let { throw it }
         val text = data.decodeToString()
         writes += characteristicUuid to text
+        rawWrites += data
         onWrite(characteristicUuid, text)
     }
 

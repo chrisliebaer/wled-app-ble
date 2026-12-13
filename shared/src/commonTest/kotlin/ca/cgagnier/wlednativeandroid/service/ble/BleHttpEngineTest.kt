@@ -103,16 +103,6 @@ class BleHttpEngineTest {
     }
 
     @Test
-    fun aRequestTooLongForOneWriteIsNotSent() = runTest {
-        val answer = client.post("http://aa.invalid/json/cfg") {
-            device("aa")
-            setBody("a".repeat(BleProtocol.MAX_WRITE_LENGTH))
-        }
-
-        assertEquals(413 to emptyList(), answer.status.value to sent.toList())
-    }
-
-    @Test
     fun noAnswerIsServiceUnavailable() = runTest {
         val answer = bleHttpClient { _, _ -> null }.get("http://aa.invalid/") { device("aa") }
 

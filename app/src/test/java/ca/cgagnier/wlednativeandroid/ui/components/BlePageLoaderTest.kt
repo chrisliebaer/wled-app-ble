@@ -123,10 +123,12 @@ class BlePageLoaderTest {
     }
 
     @Test
-    fun `settings too long for one BLE write are refused`() = runTest {
-        val response = loader(json("{}")).load("POST", "/json/cfg", "a".repeat(BleProtocol.MAX_WRITE_LENGTH))
+    fun `settings can be longer than one BLE write`() = runTest {
+        val settings = "a".repeat(BleProtocol.MAX_WRITE_LENGTH * 3)
 
-        assertEquals(413 to emptyList<String>(), response.status to sent)
+        loader(json("{}")).load("POST", "/json/cfg", settings)
+
+        assertEquals(listOf("POST /json/cfg\n$settings"), sent)
     }
 
     @Test

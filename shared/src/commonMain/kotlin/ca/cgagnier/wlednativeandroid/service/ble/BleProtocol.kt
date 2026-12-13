@@ -6,7 +6,7 @@ package ca.cgagnier.wlednativeandroid.service.ble
  * The board offers two characteristics, both Write (encrypted) + Notify:
  * - **SI**: the `/ws` equivalent. Write a state patch (like `POST /json/si`); state + info (`{"state","info"}`, as
  *   `GET /json/si` returns) are notified after `{"v":true}` and after every change.
- * - **Request**: write `GET <path>[ <etag>]`; the answer is notified.
+ * - **Request**: write `GET <path>[ <etag>]`, or `POST <path>` with the body on the next line; the answer is notified.
  *
  * Every answer or push is one message, split into notifications (chunks):
  * ```
@@ -15,6 +15,8 @@ package ca.cgagnier.wlednativeandroid.service.ble
  * ```
  * With [FLAG_META] on the first chunk, the body starts with header lines (`Name: value\n`, e.g. `ETag`,
  * `Content-Type`, `Content-Encoding`), ended by an empty line; the declared length includes them.
+ *
+ * A request longer than [MAX_WRITE_LENGTH] is written in the same chunks, with status 0; shorter ones as plain text.
  */
 object BleProtocol {
     const val SERVICE_UUID = "47c08578-33a2-490b-b15c-2917f9874268"

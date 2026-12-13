@@ -138,6 +138,38 @@ class WledBleConnectionTest {
         assertEquals(BleProtocol.REQUEST_CHARACTERISTIC_UUID to "GET /json/info", link.writes.last())
     }
 
+    private suspend fun TestScope.writesFor(request: String): List<ByteArray> {
+        val connection = connected()
+        link.rawWrites.clear()
+        connection.request(request, 1.seconds)
+        return link.rawWrites.toList()
+    }
+
+    @Test
+    fun aRequestThatFitsInOneWriteIsPlainText() = runTest {
+        val request = "x".repeat(BleProtocol.MAX_WRITE_LENGTH)
+
+        assertEquals(listOf(request), writesFor(request).map { it.decodeToString() })
+    }
+
+    @Test
+    fun aLongRequestIsWrittenInChunks() = runTest {
+        val request = (0 until 1200).joinToString("") { (it % 10).toString() }
+
+        val writes = writesFor(request)
+
+        assertEquals(listOf(512, 512, 185), writes.map { it.size })
+        assertEquals(listOf(0x80, 0, 0, 0xB0, 0x04, 0, 0), writes[0].take(7).map { it.toInt() and 0xFF })
+        assertEquals(listOf(0x00, 0x40), writes.drop(1).map { it[0].toInt() and 0xFF })
+        val sent = writes[0].drop(7) + writes.drop(1).flatMap { it.drop(1) }
+        assertEquals(request, sent.toByteArray().decodeToString())
+    }
+
+    @Test
+    fun aLongRequestThatExactlyFillsItsWritesHasNoEmptyChunk() = runTest {
+        assertEquals(listOf(512, 512), writesFor("x".repeat(505 + 511)).map { it.size })
+    }
+
     @Test
     fun requestReturnsNullWhenNoAnswerArrives() = runTest {
         val connection = connected()
