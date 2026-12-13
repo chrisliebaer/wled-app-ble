@@ -200,12 +200,12 @@ class WifiOrBleConnection(
         startBle(automatic = true)
     }
 
-    override suspend fun requestOverBle(data: ByteArray, timeout: Duration): BleMessage? {
+    override suspend fun requestOverBle(data: ByteArray, timeout: Duration, onProgress: (Int) -> Unit): BleMessage? {
         if (ble == null || link.value.transport != DeviceTransport.BLE) return null
         // After a pause, the board is only being connected again. A page doesn't wait for that: e.g. it uploads a file
         // as soon as the phone's file picker, which paused the app, has closed
         withTimeoutOrNull(RECONNECT_TIMEOUT) { bleStatus.first { it == WebsocketStatus.CONNECTED } } ?: return null
-        return ble.request(data, timeout)
+        return ble.request(data, timeout, onProgress)
     }
 
     /** @param automatic Not asked for by [connect]: skipped while the board needs pairing again. */

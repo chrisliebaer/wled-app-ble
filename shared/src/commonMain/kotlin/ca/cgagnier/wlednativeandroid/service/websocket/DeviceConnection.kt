@@ -45,6 +45,7 @@ interface DeviceConnection {
     suspend fun requestOverBle(
         data: ByteArray,
         timeout: Duration = BleConnection.DEFAULT_REQUEST_TIMEOUT,
+        onProgress: (Int) -> Unit = {},
     ): BleMessage? = null
 }
 

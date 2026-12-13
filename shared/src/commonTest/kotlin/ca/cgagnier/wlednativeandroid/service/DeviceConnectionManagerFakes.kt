@@ -126,7 +126,7 @@ internal class FakeDeviceConnection(val address: String) : DeviceConnection {
 
     override val bleUpdates = MutableSharedFlow<BleMessage>()
 
-    override suspend fun requestOverBle(data: ByteArray, timeout: Duration): BleMessage? {
+    override suspend fun requestOverBle(data: ByteArray, timeout: Duration, onProgress: (Int) -> Unit): BleMessage? {
         bleRequests += data.decodeToString()
         return bleAnswer
     }

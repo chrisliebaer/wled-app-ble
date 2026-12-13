@@ -56,7 +56,9 @@ internal val sharedDomainModule: Module
         }
         single(BLE_HTTP_CLIENT) {
             val connectionManager = get<DeviceConnectionManager>()
-            bleHttpClient { mac, data -> connectionManager.requestOverBle(mac, data, BLE_HTTP_TIMEOUT) }
+            bleHttpClient { mac, data, onProgress ->
+                connectionManager.requestOverBle(mac, data, BLE_HTTP_TIMEOUT, onProgress)
+            }
         } onClose {
             it?.close()
         }

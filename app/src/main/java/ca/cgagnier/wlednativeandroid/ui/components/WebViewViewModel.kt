@@ -58,7 +58,9 @@ class WebViewViewModel(private val webViewHolder: WebViewHolder) : ViewModel() {
             }
             // Called on the UI thread: the answer over BLE is waited for in a coroutine, and replied on the UI thread
             viewModelScope.launch {
-                val answer = bleBridge.answer(text, blePageLoader)
+                val answer = bleBridge.answer(text, blePageLoader) { progress ->
+                    viewModelScope.launch { reply.postMessage(progress) }
+                }
                 Log.d(TAG, "BLE POST ${answer.path}: ${answer.status}, ${answer.size} B")
                 reply.postMessage(answer.text)
             }

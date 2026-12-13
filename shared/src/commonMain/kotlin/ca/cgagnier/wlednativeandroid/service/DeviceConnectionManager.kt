@@ -647,9 +647,10 @@ class DeviceConnectionManager(
         mac: String,
         data: ByteArray,
         timeout: Duration = BleConnection.DEFAULT_REQUEST_TIMEOUT,
+        onProgress: (Int) -> Unit = {},
     ): BleMessage? {
         val connection = synchronized(lock) { sessions[mac]?.connection } ?: return null
-        return connection.requestOverBle(data, timeout)
+        return connection.requestOverBle(data, timeout, onProgress)
     }
 
     /**

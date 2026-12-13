@@ -16,7 +16,7 @@ class BlePageLoaderTest {
     private val sent = mutableListOf<String>()
 
     private fun loader(answer: BleMessage?): BlePageLoader {
-        val client = bleHttpClient { _, data ->
+        val client = bleHttpClient { _, data, _ ->
             sent += data.decodeToString()
             answer
         }

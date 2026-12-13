@@ -29,6 +29,9 @@ val BLE_HTTP_CLIENT = named("bleHttpClient")
 /** How long one file of the page may take over BLE: the 40 KB page needs ~2,000 notifications at the smallest MTU. */
 internal val BLE_HTTP_TIMEOUT: Duration = 60.seconds
 
+/** Sends a request to a board over BLE, see [BleConnection.request]. */
+typealias BleRequest = suspend (mac: String, data: ByteArray, onProgress: (Int) -> Unit) -> BleMessage?
+
 /**
  * Sends a Ktor client's requests over BLE ([BleProtocol], Request characteristic) instead of a network: the request's
  * [DEVICE_MAC] says to which board, its URL only counts for the path. Bodies are text or bytes. Without an
@@ -36,15 +39,15 @@ internal val BLE_HTTP_TIMEOUT: Duration = 60.seconds
  *
  * @param request Sends a request to a board over BLE; null when there is no answer.
  */
-class BleHttpEngine(private val request: suspend (mac: String, data: ByteArray) -> BleMessage?) :
-    HttpClientEngineBase("wled-ble") {
+class BleHttpEngine(private val request: BleRequest) : HttpClientEngineBase("wled-ble") {
 
     override val config = HttpClientEngineConfig()
 
     @InternalAPI
     override suspend fun execute(data: HttpRequestData): HttpResponseData {
         val context = callContext()
-        val message = request(data.attributes[DEVICE_MAC], requestBytes(data))
+        val onProgress = data.attributes.getOrNull(ON_PROGRESS) ?: {}
+        val message = request(data.attributes[DEVICE_MAC], requestBytes(data), onProgress)
             ?: BleMessage(BleProtocol.STATUS_BUSY, ByteArray(0))
         return HttpResponseData(
             statusCode = HttpStatusCode.fromValue(message.status),
@@ -84,6 +87,9 @@ class BleHttpEngine(private val request: suspend (mac: String, data: ByteArray) 
         /** The MAC address of the device a request is for. */
         val DEVICE_MAC = AttributeKey<String>("WledDeviceMac")
 
+        /** Optional: gets the percentage sent of a firmware update ([BleConnection.request]). */
+        val ON_PROGRESS = AttributeKey<(Int) -> Unit>("WledProgress")
+
         private val FILE_TYPES = listOf(".js", ".css", ".ico")
         private val FILE_LIFETIME = 10.minutes
     }
@@ -93,11 +99,11 @@ class BleHttpEngine(private val request: suspend (mac: String, data: ByteArray) 
  * A client over [BleHttpEngine] that keeps web pages and files in memory ([HttpCache]): it sends their ETag with a
  * later request, and uses what it kept when the board answers 304. One client serves all devices.
  */
-fun bleHttpClient(request: suspend (mac: String, data: ByteArray) -> BleMessage?): HttpClient {
+fun bleHttpClient(request: BleRequest): HttpClient {
     val cache = CacheStorage.Unlimited()
     var version: String? = null // The ETag: a board has the same one for all its pages and files
-    val engine = BleHttpEngine { mac, data ->
-        val message = request(mac, data)
+    val engine = BleHttpEngine { mac, data, onProgress ->
+        val message = request(mac, data, onProgress)
         val etag = message?.headers?.get("etag")
         if (etag != null && etag != version) cache.clear() // Firmware update, uploaded file, or another board
         version = etag ?: version

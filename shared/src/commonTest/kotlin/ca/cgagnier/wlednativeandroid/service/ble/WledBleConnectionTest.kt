@@ -185,6 +185,122 @@ class WledBleConnectionTest {
         assertEquals(listOf("GET /json/info"), link.writesWithoutResponse)
     }
 
+    /** A board that writes a firmware update to flash: accepts [window] more bytes after every [step] received. */
+    private class UpdatingBoard(
+        private val link: FakeBleLink,
+        private val window: Int = 4000,
+        private val step: Int = 1000,
+        private val failAt: Int = Int.MAX_VALUE,
+    ) {
+        val received = mutableListOf<Byte>()
+        private var total = 0
+        private var confirmed = 0
+        private var answered = false
+
+        suspend fun accept(write: ByteArray) {
+            if (answered || write.size == 1) return
+            val isFirst = write[0].toInt() and BleProtocol.FLAG_FIRST != 0
+            if (isFirst) total = (3..6).sumOf { (write[it].toInt() and 0xFF) shl 8 * (it - 3) }
+            received += write.drop(if (isFirst) BleProtocol.FIRST_CHUNK_HEADER_LENGTH else 1)
+            when {
+                received.size >= failAt -> answer("Wrong file", 500)
+
+                received.size == total -> answer("Update successful!", BleProtocol.STATUS_OK)
+
+                isFirst || received.size - confirmed >= step -> {
+                    confirmed = received.size
+                    send("${confirmed + window}", BleProtocol.STATUS_CONTINUE)
+                }
+            }
+        }
+
+        private suspend fun answer(text: String, status: Int) {
+            answered = true
+            send(text, status)
+        }
+
+        private suspend fun send(text: String, status: Int) =
+            link.notify(BleProtocol.REQUEST_CHARACTERISTIC_UUID, *boardMessage(text, status))
+    }
+
+    private fun updateRequest(size: Int) =
+        "POST /update?skipValidation=\n".encodeToByteArray() + ByteArray(size) { it.toByte() }
+
+    private fun boardThatUpdates(board: UpdatingBoard) {
+        link.onWrite = { _, _ -> board.accept(link.rawWrites.last()) }
+    }
+
+    @Test
+    fun aFirmwareUpdateArrivesCompletely() = runTest {
+        val connection = connected()
+        val board = UpdatingBoard(link).also(::boardThatUpdates)
+        val request = updateRequest(100_000)
+
+        val answer = connection.request(request)
+
+        assertEquals("200 Update successful!", "${answer?.status} ${answer?.bodyText()}")
+        assertEquals(request.toList(), board.received)
+    }
+
+    @Test
+    fun aFirmwareUpdateWaitsUntilTheBoardAcceptsMore() = runTest {
+        val connection = connected()
+        link.rawWrites.clear()
+
+        connection.request(updateRequest(100_000), timeout = 1.seconds) // This board never answers
+
+        assertEquals(1, link.rawWrites.size)
+    }
+
+    @Test
+    fun aFirmwareUpdateSendsNoMoreThanTheBoardAccepts() = runTest {
+        val connection = connected()
+        link.rawWrites.clear()
+        link.onWrite = { uuid, _ ->
+            if (link.rawWrites.size == 1) link.notify(uuid, *boardMessage("4000", BleProtocol.STATUS_CONTINUE))
+        }
+
+        connection.request(updateRequest(100_000), timeout = 1.seconds)
+
+        val sent = link.rawWrites.first().size - 7 + link.rawWrites.drop(1).sumOf { it.size - 1 }
+        assertTrue(sent in 3500..4000, "sent $sent")
+    }
+
+    @Test
+    fun aRefusedFirmwareUpdateStops() = runTest {
+        val connection = connected()
+        val board = UpdatingBoard(link, failAt = 5000).also(::boardThatUpdates)
+
+        val answer = connection.request(updateRequest(100_000))
+
+        assertEquals("500 Wrong file", "${answer?.status} ${answer?.bodyText()}")
+        assertTrue(link.rawWrites.sumOf { it.size } < 12_000)
+        assertTrue(board.received.size < 6000)
+    }
+
+    @Test
+    fun aFirmwareUpdateReportsItsProgress() = runTest {
+        val connection = connected()
+        boardThatUpdates(UpdatingBoard(link))
+        val progress = mutableListOf<Int>()
+
+        connection.request(updateRequest(100_000)) { progress += it }
+
+        assertEquals(progress.sorted(), progress)
+        assertTrue(progress.first() < 5 && progress.last() in 95..100, "$progress")
+    }
+
+    @Test
+    fun aLinkThatDropsDuringAFirmwareUpdateIsNoAnswer() = runTest {
+        val connection = connected()
+        val answer = async { connection.request(updateRequest(100_000)) }
+        runCurrent()
+
+        link.connected.value = false
+
+        assertNull(answer.await())
+    }
+
     @Test
     fun requestReturnsNullWhenNoAnswerArrives() = runTest {
         val connection = connected()

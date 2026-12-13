@@ -18,7 +18,7 @@ class BleHttpEngineTest {
     private var locked = false
 
     /** Answers like the board: 304 for the current ETag, the PIN page (401) while locked, JSON without an ETag. */
-    private val client = bleHttpClient { mac, data ->
+    private val client = bleHttpClient { mac, data, _ ->
         val line = data.decodeToString()
         sent += "$mac $line"
         val (_, path, known) = line.split(' ') + ""
@@ -144,7 +144,7 @@ class BleHttpEngineTest {
     fun aBinaryBodyIsSentUnchanged() = runTest {
         val body = ByteArray(256) { it.toByte() }
         var received = ByteArray(0)
-        val client = bleHttpClient { _, data ->
+        val client = bleHttpClient { _, data, _ ->
             received = data
             message(200, "")
         }
@@ -158,8 +158,24 @@ class BleHttpEngineTest {
     }
 
     @Test
+    fun theProgressIsPassedOn() = runTest {
+        val progress = mutableListOf<Int>()
+        val client = bleHttpClient { _, _, onProgress ->
+            onProgress(42)
+            message(200, "")
+        }
+
+        client.post("http://aa.invalid/update") {
+            device("aa")
+            attributes.put(BleHttpEngine.ON_PROGRESS) { progress += it }
+        }
+
+        assertEquals(listOf(42), progress)
+    }
+
+    @Test
     fun noAnswerIsServiceUnavailable() = runTest {
-        val answer = bleHttpClient { _, _ -> null }.get("http://aa.invalid/") { device("aa") }
+        val answer = bleHttpClient { _, _, _ -> null }.get("http://aa.invalid/") { device("aa") }
 
         assertEquals(503, answer.status.value)
     }

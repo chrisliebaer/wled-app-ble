@@ -60,6 +60,8 @@ const val BLE_UPDATES_REQUEST = """{"updates":true}"""
  *   becomes the `fetch()` response. Other requests are left as they are.
  * - An upload (a form with a file, sent to `/upload` with `fetch()` or `XMLHttpRequest`) goes to the app as
  *   `{"id","path","data"}`, with the file's name in the path and its content in Base64.
+ * - The firmware update form goes to the app in the same way, after a question to the user. `{"progress"}` messages
+ *   from the app say how many percent are sent; they and the board's answer are shown on the page.
  * - The page's WebSocket to the board (`/ws`) becomes a `BleSocket`, because the web view can't pass a WebSocket to
  *   the app. The board's updates (`{"update"}`) arrive as its messages, and what the page sends is a POST to
  *   `/json/si`. For "Peek" (`{"lv":true}`), it asks the board for pictures (`/live`), at most 10 per second.
@@ -73,10 +75,15 @@ const val BLE_BRIDGE_SCRIPT = """(() => {
   const waiting = new Map();
   let lastId = 0;
   let socket = null;
+  let onProgress = null;
   bridge.onmessage = (event) => {
     const reply = JSON.parse(event.data);
     if (reply.update !== undefined) {
       if (socket) socket.emit("message", reply.update);
+      return;
+    }
+    if (reply.progress !== undefined) {
+      if (onProgress) onProgress(reply.progress);
       return;
     }
     const resolve = waiting.get(reply.id);
@@ -99,6 +106,33 @@ const val BLE_BRIDGE_SCRIPT = """(() => {
     const file = [...form.values()].find((value) => value instanceof File);
     if (!file) return new Response("No file", {status: 400});
     return post("/upload?name=" + encodeURIComponent(file.name), {data: await base64(file)});
+  };
+  const isUpdate = (form) => new URL(form.action, location.href).pathname === "/update";
+  const confirmUpdate = () => confirm("Update over Bluetooth?\n\nWiFi connections to this board will be lost until " +
+    "the update is finished.\n\nOnly firmware with Bluetooth support can be reached over Bluetooth afterwards.");
+  const update = async (form) => {
+    const status = document.getElementById("Noupd"); // "Updating...", shown by the page
+    const fields = new FormData(form);
+    onProgress = (percent) => {
+      status.textContent = "Updating... " + percent + "%. Please keep the app open and the phone near the board.";
+    };
+    onProgress(0);
+    const path = "/update?skipValidation=" + fields.get("skipValidation");
+    const response = await post(path, {data: await base64(fields.get("update"))});
+    status.textContent = await response.text() || "The connection to the board was lost, the update has failed.";
+    document.getElementById("backbtn").classList.remove("hide");
+  };
+  document.addEventListener("submit", (event) => {
+    if (!isUpdate(event.target)) return;
+    event.preventDefault();
+    if (confirmUpdate()) update(event.target);
+    else event.stopPropagation(); // Before the page hides its form
+  }, true);
+  const submitOriginal = HTMLFormElement.prototype.submit;
+  HTMLFormElement.prototype.submit = function() { // "Auto update"
+    if (!isUpdate(this)) submitOriginal.call(this);
+    else if (confirmUpdate()) update(this);
+    else location.reload(); // The page has hidden its form already
   };
   const isUpload = (url, method, body) => body instanceof FormData && String(method).toUpperCase() === "POST" &&
     new URL(url, location.href).pathname === "/upload";
@@ -195,8 +229,11 @@ class BlePageBridge {
      */
     class Reply(val text: String, val path: String?, val status: Int, val size: Int)
 
-    /** @param loader The current device's loader; null when there is none (the reply is then 503). */
-    suspend fun answer(message: String, loader: BlePageLoader?): Reply {
+    /**
+     * @param loader The current device's loader; null when there is none (the reply is then 503).
+     * @param onProgress Gets messages for the script during a firmware update.
+     */
+    suspend fun answer(message: String, loader: BlePageLoader?, onProgress: (String) -> Unit = {}): Reply {
         val request = runCatching { Json.parseToJsonElement(message) as? JsonObject }.getOrNull()
         val id = request?.get("id")?.jsonPrimitive?.intOrNull
         val path = request?.get("path")?.jsonPrimitive?.contentOrNull
@@ -204,8 +241,12 @@ class BlePageBridge {
             ?: request?.get("data")?.jsonPrimitive?.contentOrNull?.let { Base64.decode(it) }
         val response = when {
             id == null || path == null || body == null -> BlePageResponse(BleProtocol.STATUS_BAD_REQUEST, TEXT_TYPE)
+
             loader == null -> BlePageResponse(BleProtocol.STATUS_BUSY, TEXT_TYPE)
-            else -> loader.load("POST", path, body)
+
+            else -> loader.load("POST", path, body) { percent ->
+                onProgress(buildJsonObject { put("progress", percent) }.toString())
+            }
         }
         val text = buildJsonObject {
             put("id", id)
@@ -295,18 +336,32 @@ class BlePageLoader(
     val updates: Flow<BleMessage> = emptyFlow(),
 ) {
 
-    /** @param body A POST's body ([BlePageBridge]); the web view's own requests have none. */
-    suspend fun load(method: String, path: String, body: ByteArray? = null): BlePageResponse = when {
+    /**
+     * @param body A POST's body ([BlePageBridge]); the web view's own requests have none.
+     * @param onProgress Gets the percentage sent of a firmware update.
+     */
+    suspend fun load(
+        method: String,
+        path: String,
+        body: ByteArray? = null,
+        onProgress: (Int) -> Unit = {},
+    ): BlePageResponse = when {
         method.equals("GET", ignoreCase = true) -> send(HttpMethod.Get, path)
         !method.equals("POST", ignoreCase = true) -> error(BleProtocol.STATUS_METHOD_NOT_ALLOWED)
         body == null -> error(BleProtocol.STATUS_BAD_REQUEST)
-        else -> send(HttpMethod.Post, path, body)
+        else -> send(HttpMethod.Post, path, body, onProgress)
     }
 
-    private suspend fun send(method: HttpMethod, path: String, body: ByteArray? = null): BlePageResponse = try {
+    private suspend fun send(
+        method: HttpMethod,
+        path: String,
+        body: ByteArray? = null,
+        onProgress: (Int) -> Unit = {},
+    ): BlePageResponse = try {
         val response = client.request(blePageUrl(mac).removeSuffix("/") + path) {
             this.method = method
             attributes.put(BleHttpEngine.DEVICE_MAC, mac)
+            attributes.put(BleHttpEngine.ON_PROGRESS, onProgress)
             body?.let { setBody(it) }
         }
         answer(path, response.status.value, response.bodyAsBytes(), response.headers)

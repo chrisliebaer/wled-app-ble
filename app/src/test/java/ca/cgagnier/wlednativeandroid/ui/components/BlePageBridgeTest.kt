@@ -15,8 +15,9 @@ import org.junit.jupiter.api.Test
 class BlePageBridgeTest {
 
     private val sent = mutableListOf<String>()
-    private val client = bleHttpClient { _, data ->
+    private val client = bleHttpClient { _, data, onProgress ->
         sent += data.decodeToString()
+        onProgress(42)
         BleMessage(BleProtocol.STATUS_OK, """{"state":{}}""".encodeToByteArray())
     }
     private val loader = BlePageLoader(client, "aabbccddeeff")
@@ -36,6 +37,16 @@ class BlePageBridgeTest {
         reply("""{"id":1,"path":"/upload?name=a.txt","data":"aGVsbG8="}""")
 
         assertEquals(listOf("POST /upload?name=a.txt\nhello"), sent)
+    }
+
+    @Test
+    fun `the progress of an update goes to the page`() = runTest {
+        val progress = mutableListOf<String>()
+
+        val request = """{"id":1,"path":"/update?skipValidation=","data":"aGVsbG8="}"""
+        BlePageBridge().answer(request, loader) { progress += it }
+
+        assertEquals(listOf("""{"progress":42}"""), progress)
     }
 
     @Test

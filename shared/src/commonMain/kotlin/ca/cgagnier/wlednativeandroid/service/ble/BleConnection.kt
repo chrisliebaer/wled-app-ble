@@ -67,9 +67,15 @@ interface BleConnection {
      * answer.
      * Requests run one at a time (the board cancels an answer still being sent when a new request arrives).
      *
+     * @param timeout Longest wait for the answer, or for the board to accept more of a firmware update.
+     * @param onProgress Called during a firmware update (`POST /update`) with the percentage sent.
      * @return the answer, or null on timeout or disconnect.
      */
-    suspend fun request(data: ByteArray, timeout: Duration = DEFAULT_REQUEST_TIMEOUT): BleMessage?
+    suspend fun request(
+        data: ByteArray,
+        timeout: Duration = DEFAULT_REQUEST_TIMEOUT,
+        onProgress: (Int) -> Unit = {},
+    ): BleMessage?
 
     /** [request] for a request without binary content. */
     suspend fun request(line: String, timeout: Duration = DEFAULT_REQUEST_TIMEOUT): BleMessage? =

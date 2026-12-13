@@ -19,6 +19,10 @@ package ca.cgagnier.wlednativeandroid.service.ble
  *
  * A request longer than one write ([MAX_WRITE_LENGTH], or less if the phone allows less) is written in the same
  * chunks, with status 0; shorter ones as plain text.
+ *
+ * The board writes a firmware update (`POST /update`) to flash while it arrives: the phone sends the first write, then
+ * waits for [STATUS_CONTINUE] messages. Their body says up to which byte of the request it may send by now. Any other
+ * status is the final answer, also before the end.
  */
 object BleProtocol {
     const val SERVICE_UUID = "47c08578-33a2-490b-b15c-2917f9874268"
@@ -46,6 +50,8 @@ object BleProtocol {
     /** Upper bound for a declared body length; anything larger is treated as corrupt. */
     const val MAX_MESSAGE_LENGTH = 1024 * 1024
 
+    /** Firmware update: more may be sent. */
+    const val STATUS_CONTINUE = 100
     const val STATUS_OK = 200
 
     /** The copy with the ETag sent in the request is still current: header lines only, no content. */

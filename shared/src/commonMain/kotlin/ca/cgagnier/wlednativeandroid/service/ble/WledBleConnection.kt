@@ -170,21 +170,28 @@ internal class WledBleConnection(
         }
     }
 
-    override suspend fun request(data: ByteArray, timeout: Duration): BleMessage? = requestMutex.withLock {
-        val current = session ?: return null
-        // Drop an answer that arrived after an earlier request timed out
-        while (current.answers.tryReceive().isSuccess) Unit
-        current.slowDown?.cancel()
-        if (!current.isFast) setFast(current, true)
-        try {
-            if (write(data)) withTimeoutOrNull(timeout) { current.answers.receive() } else null
-        } finally {
-            current.slowDown = CoroutineScope(scope.coroutineContext + current.job).launch {
-                delay(SLOW_DOWN_DELAY)
-                setFast(current, false)
+    override suspend fun request(data: ByteArray, timeout: Duration, onProgress: (Int) -> Unit): BleMessage? =
+        requestMutex.withLock {
+            val current = session?.takeIf { _status.value == BleStatus.CONNECTED } ?: return null
+            // Drop an answer that arrived after an earlier request timed out
+            while (current.answers.tryReceive().isSuccess) Unit
+            current.slowDown?.cancel()
+            if (!current.isFast) setFast(current, true)
+            try {
+                exchange(current, data, timeout, onProgress)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                // Bluetooth boundary: a failed write is reported to the caller as no answer
+                logger.w(e) { "Writing a request to $bleId failed" }
+                null
+            } finally {
+                current.slowDown = CoroutineScope(scope.coroutineContext + current.job).launch {
+                    delay(SLOW_DOWN_DELAY)
+                    setFast(current, false)
+                }
             }
         }
-    }
 
     /** Faster while there are requests: each one takes several round trips. Costs battery, so not all the time. */
     private fun setFast(session: Session, fast: Boolean) {
@@ -214,23 +221,35 @@ internal class WledBleConnection(
         }
     }
 
-    private suspend fun write(data: ByteArray): Boolean {
-        val current = session
-        if (current == null || _status.value != BleStatus.CONNECTED) return false
-        return try {
-            val maxLength = minOf(BleProtocol.MAX_WRITE_LENGTH, current.link.maxWriteLength())
-            requestWrites(data, maxLength).forEach {
-                current.link.writeWithoutResponse(BleProtocol.REQUEST_CHARACTERISTIC_UUID, it)
+    /**
+     * Writes a request and waits for its answer. Of a firmware update, only the first write goes out at once, the
+     * others when the board accepts them ([BleProtocol.STATUS_CONTINUE]), until it has answered.
+     */
+    private suspend fun exchange(
+        session: Session,
+        data: ByteArray,
+        timeout: Duration,
+        onProgress: (Int) -> Unit,
+    ): BleMessage? {
+        val maxLength = minOf(BleProtocol.MAX_WRITE_LENGTH, session.link.maxWriteLength())
+        val writes = ArrayDeque(requestWrites(data, maxLength))
+        var accepted = if (isFirmwareUpdate(data)) maxLength else Int.MAX_VALUE
+        var written = 0 // Bytes of the request, without those added to its chunks
+        while (true) {
+            while (writes.isNotEmpty() && written + writes.first().size <= accepted) {
+                val next = writes.removeFirst()
+                session.link.writeWithoutResponse(BleProtocol.REQUEST_CHARACTERISTIC_UUID, next)
+                written += next.size - if (written == 0) BleProtocol.FIRST_CHUNK_HEADER_LENGTH else 1
             }
-            true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            // Bluetooth boundary: a failed write is reported to the caller as false
-            logger.w(e) { "Writing a request to $bleId failed" }
-            false
+            val answer = withTimeoutOrNull(timeout) { session.answers.receiveCatching().getOrNull() } ?: return null
+            if (answer.status != BleProtocol.STATUS_CONTINUE) return answer
+            onProgress((written * PERCENT / data.size).toInt())
+            accepted = answer.bodyText().toIntOrNull() ?: return null
         }
     }
+
+    private fun isFirmwareUpdate(data: ByteArray): Boolean =
+        data.decodeToString(0, minOf(data.size, UPDATE_REQUEST.length)) == UPDATE_REQUEST
 
     override suspend fun disconnect() = connectMutex.withLock {
         session?.let { current ->
@@ -257,6 +276,8 @@ internal class WledBleConnection(
     companion object {
         val DEFAULT_CONNECT_TIMEOUT: Duration = 30.seconds
         private const val SI_BUFFER = 8
+        private const val UPDATE_REQUEST = "POST /update"
+        private const val PERCENT = 100L
 
         /**
          * The switch takes a few hundred milliseconds, so not between the requests of a page that is loading. "Peek"
