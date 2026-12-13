@@ -79,6 +79,7 @@ data class WifiOrBleConfig(
 /**
  * Reaches a device over Wi-Fi first and over BLE when Wi-Fi can't.
  *
+ * BLE is only used while something needs it ([setBleWanted]):
  * - With an address and a BLE id: Wi-Fi is tried; BLE connects as soon as a scan sees the board ([onBleSeenNearby]),
  *   or after [WifiOrBleConfig.wifiAttemptsBeforeBle] failed Wi-Fi attempts in a row. Wi-Fi keeps retrying meanwhile,
  *   and BLE is dropped as soon as Wi-Fi connects (the board only accepts one BLE connection, so it isn't held longer
@@ -87,7 +88,9 @@ data class WifiOrBleConfig(
  * - Without a BLE id: Wi-Fi only.
  *
  * After the board refuses BLE ([ConnectionLink.needsRePairing]), BLE is only tried again on [connect] (e.g. a
- * refresh): every attempt makes the phone ask to pair, so it isn't retried on its own.
+ * refresh) or the next time it is needed: every attempt makes the phone ask to pair, so it isn't retried on its own.
+ *
+ * While another phone is connected to the board ([onBleSeenNearby]), BLE isn't tried.
  *
  * The [link] stays on BLE when BLE is lost or dropped by [pause], until Wi-Fi connects: an open device page stays
  * instead of reloading over Wi-Fi. [resume] reconnects BLE right away when it was in use, instead of waiting for Wi-Fi
@@ -115,6 +118,10 @@ class WifiOrBleConnection(
     private var isPaused = false
     private var resumeOverBle = false
     private var isDestroyed = false
+    private var isBleWanted = false
+
+    /** Whether another phone is connected to the board; null: the board wasn't seen. */
+    private var isBusy: Boolean? = null
 
     private val bleStatus = MutableStateFlow(WebsocketStatus.DISCONNECTED)
 
@@ -151,19 +158,40 @@ class WifiOrBleConnection(
         }
         scope.launch {
             wifi.failedConnectAttempts.collect { failed ->
-                if (failed >= config.wifiAttemptsBeforeBle) startBle(automatic = true)
+                if (failed >= config.wifiAttemptsBeforeBle) startBle()
             }
         }
     }
 
     override fun connect() {
         wifi?.connect()
-        if (wifi == null || wifi.failedConnectAttempts.value >= config.wifiAttemptsBeforeBle) startBle()
+        if (isWifiUnreachable) startBle(isAskedFor = true)
+    }
+
+    private val isWifiUnreachable: Boolean
+        get() = wifi == null || wifi.failedConnectAttempts.value >= config.wifiAttemptsBeforeBle
+
+    override fun setBleWanted(isWanted: Boolean) {
+        val isNearby = synchronized(lock) {
+            isBleWanted = isWanted
+            isBusy == false
+        }
+        if (isWanted) {
+            if (status.value != WebsocketStatus.CONNECTED &&
+                (isNearby || isWifiUnreachable)
+            ) {
+                startBle(isAskedFor = true)
+            }
+        } else {
+            stopBle()
+            _link.update { ConnectionLink(needsRePairing = it.needsRePairing) }
+        }
     }
 
     override fun pause() {
         synchronized(lock) {
             isPaused = true
+            isBusy = null // No longer known: nothing scans meanwhile
             resumeOverBle = bleJob?.isActive == true // connected or connecting over BLE
         }
         wifi?.pause()
@@ -176,7 +204,7 @@ class WifiOrBleConnection(
             resumeOverBle.also { resumeOverBle = false }
         }
         wifi?.resume() // Wi-Fi is tried meanwhile: BLE is dropped again as soon as it connects
-        if (wifi == null || overBle) startBle(automatic = true)
+        if (wifi == null || overBle) startBle()
     }
 
     override fun destroy() {
@@ -187,6 +215,7 @@ class WifiOrBleConnection(
     }
 
     override suspend fun sendState(state: State): Boolean {
+        if (ble != null && synchronized(lock) { isBusy == false }) awaitConnected()
         if (wifi != null && wifi.status.value == WebsocketStatus.CONNECTED) return wifi.sendState(state)
         if (ble != null && bleStatus.value == WebsocketStatus.CONNECTED) {
             val patch = json.encodeToString(State.serializer(), state)
@@ -195,25 +224,34 @@ class WifiOrBleConnection(
         return wifi?.sendState(state) ?: false
     }
 
+    override val isConnectingOverBle: Boolean get() = bleStatus.value == WebsocketStatus.CONNECTING
+
     /** Started alongside Wi-Fi, which still wins: a board out of range isn't tried (an attempt takes ~30 s to fail). */
-    override fun onBleSeenNearby() {
-        if (wifi?.status?.value == WebsocketStatus.CONNECTED) return
-        startBle(automatic = true)
+    override fun onBleSeenNearby(isBusy: Boolean) {
+        if (status.value == WebsocketStatus.CONNECTED) return
+        synchronized(lock) { this.isBusy = isBusy }
+        if (isBusy) stopBle() else startBle()
     }
 
     override suspend fun requestOverBle(data: ByteArray, timeout: Duration, onProgress: (Int) -> Unit): BleMessage? {
-        if (ble == null || link.value.transport != DeviceTransport.BLE) return null
-        // After a pause, the board is only being connected again. A page doesn't wait for that: e.g. it uploads a file
-        // as soon as the phone's file picker, which paused the app, has closed
-        withTimeoutOrNull(RECONNECT_TIMEOUT) { bleStatus.first { it == WebsocketStatus.CONNECTED } } ?: return null
+        if (ble == null) return null
+        // The board may only be being connected, for this request or again after a pause: e.g. a page uploads a file as
+        // soon as the phone's file picker, which paused the app, has closed
+        awaitConnected()
+        if (bleStatus.value != WebsocketStatus.CONNECTED) return null
         return ble.request(data, timeout, onProgress)
     }
 
-    /** @param automatic Not asked for by [connect]: skipped while the board needs pairing again. */
-    private fun startBle(automatic: Boolean = false) {
+    private suspend fun awaitConnected() {
+        withTimeoutOrNull(RECONNECT_TIMEOUT) { status.first { it == WebsocketStatus.CONNECTED } }
+    }
+
+    /** @param isAskedFor By the user: also tried when the board needs pairing again. */
+    private fun startBle(isAskedFor: Boolean = false) {
         val connection = ble ?: return
-        if (automatic && _link.value.needsRePairing) return
+        if (!isAskedFor && _link.value.needsRePairing) return
         synchronized(lock) {
+            if (!isBleWanted || isBusy == true) return
             if (isPaused || isDestroyed || bleJob?.isActive == true) return
             bleJob = scope.launch { runBle(connection) }
         }

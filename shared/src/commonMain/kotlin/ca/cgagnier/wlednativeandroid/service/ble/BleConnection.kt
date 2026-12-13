@@ -13,8 +13,9 @@ import kotlin.time.Duration.Companion.seconds
  * @property bleId Android: the board's Bluetooth address. iOS: the peripheral UUID Core Bluetooth assigns
  * (differs per phone). Stored as `Device.bleId` once the board is paired.
  * @property name The advertised name, if any.
+ * @property broadcast The board's state, if it sends one.
  */
-data class BleAdvertisement(val bleId: String, val name: String?, val rssi: Int)
+data class BleAdvertisement(val bleId: String, val name: String?, val rssi: Int, val broadcast: BleBroadcast? = null)
 
 /** Connection status of one board over BLE. */
 enum class BleStatus {

@@ -2,8 +2,11 @@ package ca.cgagnier.wlednativeandroid.service
 
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
+import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
+import ca.cgagnier.wlednativeandroid.service.ble.isMissingBleDevice
+import ca.cgagnier.wlednativeandroid.service.ble.keepBleConnected
 import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import kotlinx.coroutines.CompletableDeferred
@@ -164,9 +167,146 @@ class DeviceConnectionManagerBleTest {
     fun aBoardSeenNearbyReachesTheDevicesConnection() = runTest {
         val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
 
+        factory.createdConnections.getValue(ADDRESS).pause()
+
         manager.onBleSeenNearby(BLE_ID)
 
         assertEquals(1, factory.createdConnections.getValue(ADDRESS).bleSeenNearbyCount)
+    }
+
+    /** The device after its board was seen with [broadcast], while it isn't connected. */
+    private fun TestScope.seen(broadcast: BleBroadcast, connecting: Boolean = false): DeviceConnectionManager {
+        factory.onConnectionCreated = { it.isConnectingOverBle = connecting }
+        val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+        factory.createdConnections.getValue(ADDRESS).pause()
+        runCurrent()
+        manager.onBleSeenNearby(BLE_ID, broadcast)
+        runCurrent()
+        return manager
+    }
+
+    private val DeviceConnectionManager.device get() = allDevicesWithState.value.single()
+
+    @Test
+    fun aDeviceInRangeShowsItsBroadcastState() = runTest {
+        val device = seen(BROADCAST).device
+
+        assertTrue(device.isNearby)
+        assertFalse(device.isInUseElsewhere)
+        assertEquals(BROADCAST.state, device.state)
+    }
+
+    @Test
+    fun aBoardUsedByAnotherPhoneIsNotConnected() = runTest {
+        val device = seen(BROADCAST.copy(isBusy = true)).device
+
+        assertTrue(device.isInUseElsewhere)
+        assertEquals(1, factory.createdConnections.getValue(ADDRESS).bleSeenBusyCount)
+    }
+
+    @Test
+    fun theOwnConnectionBeingMadeIsNotAnotherPhone() = runTest {
+        assertFalse(seen(BROADCAST.copy(isBusy = true), connecting = true).device.isInUseElsewhere)
+    }
+
+    @Test
+    fun aBroadcastIsForgottenWhenNoNewOneArrives() = runTest {
+        val manager = seen(BROADCAST)
+
+        advanceTimeBy(21.seconds)
+
+        assertNull(manager.device.broadcast)
+    }
+
+    @Test
+    fun connectingReplacesTheBroadcast() = runTest {
+        val manager = seen(BROADCAST)
+
+        factory.createdConnections.getValue(ADDRESS).connect()
+        runCurrent()
+
+        assertNull(manager.device.broadcast)
+    }
+
+    @Test
+    fun bleIsOnlyWantedWhileTheDeviceIsUsed() = runTest {
+        val manager = seen(BROADCAST)
+        val connection = factory.createdConnections.getValue(ADDRESS)
+        assertFalse(connection.isBleWanted)
+
+        val page = backgroundScope.launch { manager.keepBleConnected(MAC) }
+        runCurrent()
+        assertTrue(connection.isBleWanted)
+
+        page.cancel()
+        advanceTimeBy(4.seconds)
+        assertTrue(connection.isBleWanted)
+        advanceTimeBy(2.seconds)
+        assertFalse(connection.isBleWanted)
+    }
+
+    @Test
+    fun aChangedStateConnectsTheDeviceForAShortTime() = runTest {
+        val manager = seen(BROADCAST)
+        val connection = factory.createdConnections.getValue(ADDRESS)
+
+        assertTrue(manager.setPower(MAC, isOn = false))
+
+        assertEquals(false, manager.device.state?.isOn)
+        assertTrue(connection.isBleWanted)
+        advanceTimeBy(6.seconds)
+        assertFalse(connection.isBleWanted)
+    }
+
+    @Test
+    fun aChangeThatCouldntBeSentIsTakenBack() = runTest {
+        val manager = seen(BROADCAST)
+        factory.createdConnections.getValue(ADDRESS).sendStateResult = false
+
+        manager.setPower(MAC, isOn = false)
+
+        assertEquals(true, manager.device.state?.isOn)
+    }
+
+    @Test
+    fun whileConnectingTheChangedStateStays() = runTest {
+        val manager = seen(BROADCAST, connecting = true)
+        manager.setPower(MAC, isOn = false)
+
+        manager.onBleSeenNearby(BLE_ID, BROADCAST)
+
+        assertEquals(false, manager.device.state?.isOn)
+    }
+
+    @Test
+    fun theLastStateIsShownAfterDisconnecting() = runTest {
+        val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+        val connection = factory.createdConnections.getValue(ADDRESS)
+        connection.link.value = ConnectionLink(transport = DeviceTransport.BLE, bleRssi = -60)
+        connection.emitStateInfo(stateInfoReporting(""))
+        val page = backgroundScope.launch { manager.keepBleConnected(MAC) }
+        runCurrent()
+
+        page.cancel()
+        advanceTimeBy(6.seconds)
+        connection.pause()
+        runCurrent()
+
+        assertTrue(manager.device.isNearby)
+        // The board hasn't noticed yet that this phone is gone
+        manager.onBleSeenNearby(BLE_ID, BROADCAST.copy(isBusy = true))
+        assertFalse(manager.device.isInUseElsewhere)
+    }
+
+    @Test
+    fun aDeviceThatIsntConnectedIsWorthScanningFor() = runTest {
+        val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+        assertFalse(manager.isMissingBleDevice.first())
+
+        factory.createdConnections.getValue(ADDRESS).pause()
+        runCurrent()
+
+        assertTrue(manager.isMissingBleDevice.first())
     }
 
     @Test
@@ -199,5 +339,7 @@ class DeviceConnectionManagerBleTest {
         const val MAC = "AABBCCDDEEFF"
         const val ADDRESS = "192.168.1.50"
         const val BLE_ID = "9C:13:9E:BA:75:02"
+        val BROADCAST =
+            BleBroadcast(isOn = true, isBusy = false, brightness = 128, color = listOf(255, 160, 0), rssi = -60)
     }
 }

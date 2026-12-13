@@ -12,10 +12,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -93,7 +96,7 @@ class NearbyBleBoards(
     private val store: PairedBleBoardStore,
     private val json: Json,
     private val scope: CoroutineScope,
-    private val onPairedBoardSeen: (bleId: String) -> Unit = {},
+    private val onPairedBoardSeen: (BleAdvertisement) -> Unit = {},
 ) {
     private val _boards = MutableStateFlow<Map<String, NearbyBleBoard>>(emptyMap())
 
@@ -132,6 +135,16 @@ class NearbyBleBoards(
         }
     }
 
+    /**
+     * Keeps scanning while [isNeeded], for the paired boards only: every advertisement goes to [onPairedBoardSeen]
+     * (which ignores boards it doesn't know), and no board is added to or removed from [boards].
+     */
+    suspend fun watchPairedBoards(isNeeded: Flow<Boolean>) {
+        isNeeded.distinctUntilChanged().collectLatest { needed ->
+            if (needed) scanner.scan().collect(onPairedBoardSeen)
+        }
+    }
+
     /** Runs one [scan] round of [DEFAULT_SCAN_DURATION] in the background (alongside a discovery round). */
     fun startScanRound(): BleScanRound = startScanRound(DEFAULT_SCAN_DURATION)
 
@@ -143,7 +156,7 @@ class NearbyBleBoards(
 
     private suspend fun onAdvertisement(advertisement: BleAdvertisement) {
         if (store.isPaired(advertisement.bleId)) {
-            onPairedBoardSeen(advertisement.bleId)
+            onPairedBoardSeen(advertisement)
             return
         }
         _boards.update { boards ->

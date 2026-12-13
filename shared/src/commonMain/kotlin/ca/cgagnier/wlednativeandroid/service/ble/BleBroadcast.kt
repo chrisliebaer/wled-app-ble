@@ -1,0 +1,141 @@
+package ca.cgagnier.wlednativeandroid.service.ble
+
+import ca.cgagnier.wlednativeandroid.model.wledapi.Segment
+import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
+import ca.cgagnier.wlednativeandroid.shared.SynchronizedObject
+import ca.cgagnier.wlednativeandroid.shared.synchronized
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * The state a board sends to every phone nearby, without a connection (the board's `ble_characteristics.h`).
+ *
+ * @property isBusy A phone is connected to the board: no other one can connect now.
+ * @property brightness When the light is off: the brightness it had before.
+ * @property color Red, green and blue of the main segment's first color.
+ * @property rssi Signal strength in dBm.
+ */
+data class BleBroadcast(
+    val isOn: Boolean,
+    val isBusy: Boolean,
+    val brightness: Int,
+    val color: List<Int>,
+    val rssi: Int,
+) {
+    val state: State
+        get() = State(isOn = isOn, brightness = brightness, segment = listOf(Segment(colors = listOf(color))))
+
+    /** This state after the change [patch]. */
+    fun with(patch: State): BleBroadcast = copy(isOn = patch.isOn ?: isOn, brightness = patch.brightness ?: brightness)
+
+    companion object {
+        const val UNKNOWN_RSSI = -100
+        private const val FLAG_ON = 0x01
+        private const val FLAG_BUSY = 0x02
+        private const val COLOR_START = 2
+        private const val LENGTH = 5
+
+        /** What a board in [state] will broadcast once this phone isn't connected any more. */
+        fun of(state: State, rssi: Int): BleBroadcast = BleBroadcast(
+            isOn = state.isOn == true,
+            isBusy = false,
+            brightness = state.brightness ?: 0,
+            color = state.segment?.firstOrNull()?.colors?.firstOrNull().orEmpty(),
+            rssi = rssi,
+        )
+
+        /** @return null when [data] isn't a state, e.g. from firmware that doesn't send one. */
+        fun parse(data: ByteArray?, rssi: Int): BleBroadcast? {
+            if (data == null || data.size < LENGTH) return null
+            val bytes = data.map { it.toUByte().toInt() }
+            return BleBroadcast(
+                isOn = bytes[0] and FLAG_ON != 0,
+                isBusy = bytes[0] and FLAG_BUSY != 0,
+                brightness = bytes[1],
+                color = bytes.subList(COLOR_START, LENGTH),
+                rssi = rssi,
+            )
+        }
+    }
+}
+
+/**
+ * Passes on what boards broadcast, and forgets it when no new broadcast arrives: out of range, switched off, or no
+ * longer scanning.
+ *
+ * @param onChange Gets a device's MAC address and its current broadcast, or null when it is forgotten.
+ */
+internal class BleBroadcasts(
+    private val scope: CoroutineScope,
+    private val timeProvider: () -> Long,
+    private val onChange: (mac: String, broadcast: BleBroadcast?) -> Unit,
+) {
+    private class Seen(
+        val expiry: Job,
+        val shown: BleBroadcast,
+        val busySince: Long? = null,
+        val disconnectedAt: Long? = null,
+    )
+
+    private val lock = SynchronizedObject()
+    private val seen = mutableMapOf<String, Seen>()
+
+    /**
+     * @param isConnecting This phone is connecting to the board: the board reports a connected phone from the first
+     *   moment, so for [OWN_CONNECTION_TIME_MS] that counts as this phone. The state shown stays meanwhile: the user
+     *   may have changed it, which is why the phone connects.
+     * @return Whether another phone is connected to the board.
+     */
+    fun onSeen(mac: String, broadcast: BleBroadcast, isConnecting: Boolean): Boolean {
+        val now = timeProvider()
+        return synchronized(lock) {
+            val last = seen[mac]
+            last?.expiry?.cancel()
+            val busySince = if (broadcast.isBusy) last?.busySince ?: now else null
+            val isOwnConnection = (isConnecting && now - (busySince ?: now) < OWN_CONNECTION_TIME_MS) ||
+                last?.disconnectedAt?.let { now - it < OWN_DISCONNECTION_TIME_MS } == true
+            val current = if (isOwnConnection) broadcast.copy(isBusy = false) else broadcast
+            val keepsShown = isConnecting && last != null && !last.shown.isBusy && !current.isBusy
+            val shown = if (keepsShown) last.shown else current
+            seen[mac] = Seen(expire(mac), shown, busySince, last?.disconnectedAt)
+            if (!keepsShown) onChange(mac, shown)
+            shown.isBusy
+        }
+    }
+
+    /** This phone disconnects from the board: [lastState] is shown until the board broadcasts again. */
+    fun onDisconnecting(mac: String, lastState: BleBroadcast) = synchronized(lock) {
+        seen[mac]?.expiry?.cancel()
+        seen[mac] = Seen(expire(mac), lastState, disconnectedAt = timeProvider())
+        onChange(mac, lastState)
+    }
+
+    private fun expire(mac: String): Job = scope.launch {
+        delay(LIFETIME)
+        synchronized(lock) { seen.remove(mac) }
+        onChange(mac, null)
+    }
+
+    private companion object {
+        /** Android scans for half a second every five seconds by default, and may miss a board then. */
+        val LIFETIME = 20.seconds
+
+        /** As long as a connection attempt may take. */
+        const val OWN_CONNECTION_TIME_MS = 30_000L
+
+        /** The board may report this phone as connected for a moment after it disconnected. */
+        const val OWN_DISCONNECTION_TIME_MS = 2_000L
+    }
+}
+
+/** The app is in use and a device paired over BLE isn't connected: worth scanning for it. */
+internal val DeviceConnectionManager.isMissingBleDevice: Flow<Boolean>
+    get() = combine(isPaused, allDevicesWithState) { paused, devices ->
+        !paused && devices.any { !it.isOnline && !it.device.bleId.isNullOrEmpty() }
+    }

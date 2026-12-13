@@ -42,6 +42,9 @@ final class DevicePartitionCache {
                 if existing.link != shared.link {
                     existing.link = shared.link
                 }
+                if existing.broadcast != shared.broadcast {
+                    existing.broadcast = shared.broadcast
+                }
                 wrapper = existing
             } else {
                 let newDevice = DeviceWithState(initialDevice: shared.device)
@@ -49,6 +52,7 @@ final class DevicePartitionCache {
                 newDevice.websocketStatus = shared.websocketStatus
                 newDevice.availableUpdateVersion = shared.updateVersionTag
                 newDevice.link = shared.link
+                newDevice.broadcast = shared.broadcast
                 deviceMap[mac] = newDevice
                 wrapper = newDevice
             }

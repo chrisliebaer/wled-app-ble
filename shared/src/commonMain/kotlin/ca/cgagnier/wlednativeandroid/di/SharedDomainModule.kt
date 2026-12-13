@@ -10,10 +10,13 @@ import ca.cgagnier.wlednativeandroid.service.ble.DevicePairedBleBoardStore
 import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
 import ca.cgagnier.wlednativeandroid.service.ble.PairedBleBoardStore
 import ca.cgagnier.wlednativeandroid.service.ble.bleHttpClient
+import ca.cgagnier.wlednativeandroid.service.ble.isMissingBleDevice
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncDeviceConfigService
 import ca.cgagnier.wlednativeandroid.service.update.DeviceUpdateManager
 import ca.cgagnier.wlednativeandroid.service.update.ReleaseService
 import ca.cgagnier.wlednativeandroid.service.update.UpdateTagResolver
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
@@ -25,8 +28,12 @@ internal val sharedDomainModule: Module
         single { DeviceFirstContactService(get(), get(), get()) }
         single<PairedBleBoardStore> { DevicePairedBleBoardStore(get(), get()) }
         single {
-            NearbyBleBoards(get(), get(), get(), get(), get()) { bleId ->
-                get<DeviceConnectionManager>().onBleSeenNearby(bleId)
+            val connectionManager = get<DeviceConnectionManager>()
+            val scope = get<CoroutineScope>()
+            NearbyBleBoards(get(), get(), get(), get(), scope) {
+                connectionManager.onBleSeenNearby(it.bleId, it.broadcast)
+            }.also { boards ->
+                scope.launch { boards.watchPairedBoards(connectionManager.isMissingBleDevice) }
             }
         }
         single { ReleaseService(get(), get(), get(IO_DISPATCHER)) }

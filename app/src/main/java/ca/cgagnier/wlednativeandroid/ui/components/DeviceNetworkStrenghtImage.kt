@@ -32,13 +32,13 @@ internal fun WifiSignalLevel.toIconRes(): Int = when (this) {
 }
 
 /**
- * The Wi-Fi signal, or the Bluetooth signal while the device is reached over BLE. Offline, both are shown as not
- * connected if the device is paired over BLE.
+ * The Wi-Fi signal, or the Bluetooth signal while the device is reached over BLE or in its range. Offline, both are
+ * shown as not connected if the device is paired over BLE.
  */
 @Composable
 fun deviceNetworkStrengthImage(device: DeviceWithState, modifier: Modifier = Modifier) {
-    if (device.isOnline && device.link.transport == DeviceTransport.BLE) {
-        BleLinkStrengthImage(device.link.bleRssi, modifier)
+    if (device.isNearby || (device.isOnline && device.link.transport == DeviceTransport.BLE)) {
+        BleLinkStrengthImage(device.bleRssi, modifier)
         return
     }
     val stateInfo = device.stateInfo

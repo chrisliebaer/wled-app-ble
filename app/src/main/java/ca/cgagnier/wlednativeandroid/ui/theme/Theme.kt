@@ -504,8 +504,8 @@ fun DeviceTheme(device: DeviceWithState, content: @Composable () -> Unit) {
 
 @Composable
 fun DeviceTheme(device: DeviceWithState, darkTheme: Boolean, content: @Composable () -> Unit) {
-    val seedColorArgb = getColorFromDeviceState(device.stateInfo?.state)
-    val style = if (device.isOnline) PaletteStyle.Vibrant else PaletteStyle.Neutral
+    val seedColorArgb = getColorFromDeviceState(device.state)
+    val style = if (device.isOnline || device.isNearby) PaletteStyle.Vibrant else PaletteStyle.Neutral
     val targetScheme = remember(seedColorArgb, darkTheme, style) {
         getCachedDeviceColorScheme(
             seedColorArgb = seedColorArgb,

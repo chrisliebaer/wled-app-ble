@@ -5,6 +5,8 @@ import ca.cgagnier.wlednativeandroid.model.wledapi.Info
 import ca.cgagnier.wlednativeandroid.service.api.defaultJson
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -42,7 +44,7 @@ class NearbyBleBoardsTest {
         store = store,
         json = defaultJson,
         scope = backgroundScope,
-        onPairedBoardSeen = { pairedSeen += it },
+        onPairedBoardSeen = { pairedSeen += it.bleId },
     )
 
     private suspend fun TestScope.scanning(): NearbyBleBoards = nearby().also { boards ->
@@ -53,6 +55,31 @@ class NearbyBleBoardsTest {
     private suspend fun TestScope.found(bleId: String = BLE_ID, name: String? = "WLED-BLE", rssi: Int = -65) {
         advertisements.emit(BleAdvertisement(bleId, name, rssi))
         runCurrent()
+    }
+
+    @Test
+    fun watchingReportsEveryBoardWithoutListingIt() = runTest {
+        val boards = nearby()
+        backgroundScope.launch { boards.watchPairedBoards(flowOf(true)) }
+        runCurrent()
+
+        found()
+
+        assertEquals(listOf(BLE_ID), pairedSeen)
+        assertTrue(boards.boards.value.isEmpty())
+    }
+
+    @Test
+    fun watchingStopsWhenItIsNotNeeded() = runTest {
+        val isNeeded = MutableStateFlow(true)
+        backgroundScope.launch { nearby().watchPairedBoards(isNeeded) }
+        runCurrent()
+        isNeeded.value = false
+        runCurrent()
+
+        found()
+
+        assertEquals(emptyList(), pairedSeen)
     }
 
     @Test

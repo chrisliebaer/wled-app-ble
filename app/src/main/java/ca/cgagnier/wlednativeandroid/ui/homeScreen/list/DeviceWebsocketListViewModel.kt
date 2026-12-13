@@ -8,6 +8,7 @@ import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.service.ble.BlePairingResult
 import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoard
 import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
+import ca.cgagnier.wlednativeandroid.service.ble.keepBleConnected
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncManager
 import ca.cgagnier.wlednativeandroid.service.soundsync.UdpSoundSyncPacket
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
@@ -117,6 +118,9 @@ class DeviceWebsocketListViewModel(
             deviceConnectionManager.setPower(device.device.macAddress, isOn)
         }
     }
+
+    /** @see DeviceConnectionManager.keepBleConnected */
+    suspend fun keepBleConnected(macAddress: String): Nothing = deviceConnectionManager.keepBleConnected(macAddress)
 
     fun refreshOfflineDevices() {
         deviceConnectionManager.refreshOfflineDevices()

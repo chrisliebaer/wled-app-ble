@@ -59,18 +59,18 @@ struct DeviceListItemView: View {
             trailing: 8
         ))
         .onAppear {
-            brightness = Double(device.stateInfo?.state.brightness?.intValue ?? 0)
+            brightness = Double(device.state?.brightness?.intValue ?? 0)
         }
-        .onChange(of: device.stateInfo?.state.brightness) {
+        .onChange(of: device.state?.brightness) {
             withAnimation(.spring()) {
-                self.brightness = Double(device.stateInfo?.state.brightness?.intValue ?? 0)
+                self.brightness = Double(device.state?.brightness?.intValue ?? 0)
             }
         }
     }
 
     private var isOnBinding: Binding<Bool> {
         Binding(get: {
-            device.stateInfo?.state.isOn?.boolValue ?? false
+            device.state?.isOn?.boolValue ?? false
         }, set: { isOn in
             onTogglePower(isOn)
         })

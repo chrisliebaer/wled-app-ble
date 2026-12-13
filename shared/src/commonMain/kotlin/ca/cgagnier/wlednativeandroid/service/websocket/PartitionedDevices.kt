@@ -16,6 +16,7 @@ data class PartitionedDevices(
  * 1. Hidden device filtering according to [showHiddenDevices].
  * 2. Case-insensitive alphabetical sorting based on customName (falling back to originalName).
  * 3. Online/offline partitioning with a grace period [offlineGracePeriodMs] based on device.lastSeen.
+ *    A device in BLE range counts as online.
  */
 fun partitionDevices(
     devices: List<DeviceWithState>,
@@ -30,7 +31,7 @@ fun partitionDevices(
             },
         )
     val (online, offline) = visible.partition { device ->
-        device.isOnline || currentTimeMillis - device.device.lastSeen < offlineGracePeriodMs
+        device.isOnline || device.isNearby || currentTimeMillis - device.device.lastSeen < offlineGracePeriodMs
     }
     return PartitionedDevices(
         visible = visible,

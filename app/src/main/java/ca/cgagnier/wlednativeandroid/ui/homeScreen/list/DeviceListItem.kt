@@ -84,9 +84,9 @@ fun DeviceListItem(
     onPowerSwitchToggle: (isOn: Boolean) -> Unit = {},
     onBrightnessChanged: (brightness: Int) -> Unit = {},
 ) {
-    val stateInfo = device.stateInfo
+    val state = device.state
 
-    val isDeviceOn = stateInfo?.state?.isOn ?: false
+    val isDeviceOn = state?.isOn ?: false
     val haptic = LocalHapticFeedback.current
 
     DeviceTheme(device) {
@@ -94,7 +94,7 @@ fun DeviceListItem(
             if (isSelected) MaterialTheme.colorScheme.inversePrimary else MaterialTheme.colorScheme.surfaceContainer
         val animatedCardColor = swipeCardContainerColor(cardColor, swipeToDismissBoxState)
 
-        val ledAccentColor = if (device.isOnline) Color(getColorFromDeviceState(stateInfo?.state)) else null
+        val ledAccentColor = if (device.isOnline || device.isNearby) Color(getColorFromDeviceState(state)) else null
 
         SwipeBox(
             modifier = modifier,
@@ -137,7 +137,7 @@ fun DeviceListItem(
                         )
                     }
                     BrightnessSlider(
-                        brightness = stateInfo?.state?.brightness ?: 0,
+                        brightness = state?.brightness ?: 0,
                         haptic = haptic,
                         onBrightnessChanged = onBrightnessChanged,
                     )

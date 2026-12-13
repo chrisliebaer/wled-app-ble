@@ -93,6 +93,14 @@ internal class FakeDeviceConnection(val address: String) : DeviceConnection {
     var bleAnswer: BleMessage? = null
     val bleRequests = mutableListOf<String>()
     var bleSeenNearbyCount = 0
+    var bleSeenBusyCount = 0
+    override var isConnectingOverBle = false
+    var isBleWanted = false
+        private set
+
+    override fun setBleWanted(isWanted: Boolean) {
+        isBleWanted = isWanted
+    }
 
     override fun connect() {
         connectCallCount++
@@ -120,8 +128,8 @@ internal class FakeDeviceConnection(val address: String) : DeviceConnection {
         return sendStateDeferred?.await() ?: sendStateResult
     }
 
-    override fun onBleSeenNearby() {
-        bleSeenNearbyCount++
+    override fun onBleSeenNearby(isBusy: Boolean) {
+        if (isBusy) bleSeenBusyCount++ else bleSeenNearbyCount++
     }
 
     /** When set, [requestOverBle] waits for it, e.g. to observe what happens during a long request. */

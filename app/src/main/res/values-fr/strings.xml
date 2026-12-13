@@ -65,6 +65,7 @@
     <string name="ble_scan">Rechercher des cartes Bluetooth</string>
     <string name="ble_nearby_boards">Appareils Bluetooth</string>
     <string name="ble_no_boards_found">Aucune carte trouvée pour l\'instant</string>
+    <string name="ble_in_use_elsewhere">Utilisé par un autre téléphone</string>
     <string name="ble_needs_repairing">Jumelage à refaire</string>
     <string name="show_hidden_devices">Afficher les appareils cachés</string>
     <string name="hide_hidden_devices">Cacher les appareils cachés</string>

@@ -274,28 +274,30 @@ fun isBlePageHost(host: String?): Boolean = host?.endsWith(BLE_PAGE_HOST_SUFFIX,
  * The address to load for [device]: [blePageUrl] while it is reached over BLE, otherwise its Wi-Fi address.
  * Changes when the device's connection switches between Wi-Fi and BLE.
  *
- * @param displayedUrl The address loaded now, if any: a page loaded over BLE stays when the connection is lost.
+ * @param displayedUrl The address loaded now, if any: the device's page stays when the connection is lost.
  */
 @Composable
 fun rememberDevicePageUrl(device: Device, connectionManager: DeviceConnectionManager, displayedUrl: String?): String {
-    val mac = device.macAddress
     val devices = connectionManager.allDevicesWithState.collectAsState()
-    val isOverBle by remember(mac) {
-        derivedStateOf { devices.value.firstOrNull { it.device.macAddress == mac }.isReachedOverBle() }
+    val pageUrl by remember(device, displayedUrl) {
+        derivedStateOf {
+            val state = devices.value.firstOrNull { it.device.macAddress == device.macAddress }
+            devicePageUrl(device, state, displayedUrl)
+        }
     }
-    return devicePageUrl(device, isOverBle, displayedUrl)
+    return pageUrl
 }
 
-/** Whether a device is reached over BLE; null when it was, but isn't connected now. */
-internal fun DeviceWithState?.isReachedOverBle(): Boolean? = when {
-    this?.link?.transport != DeviceTransport.BLE -> false
-    isOnline -> true
-    else -> null
-}
-
-internal fun devicePageUrl(device: Device, isOverBle: Boolean?, displayedUrl: String?): String {
+internal fun devicePageUrl(device: Device, state: DeviceWithState?, displayedUrl: String?): String {
     val bleUrl = blePageUrl(device.macAddress)
-    return if (isOverBle ?: (displayedUrl == bleUrl)) bleUrl else device.getDeviceUrl()
+    val wifiUrl = device.getDeviceUrl()
+    val isOverBle = when {
+        state == null -> false
+        state.isOnline -> state.link.transport == DeviceTransport.BLE
+        displayedUrl == bleUrl || displayedUrl == wifiUrl -> displayedUrl == bleUrl
+        else -> state.isNearby && !state.isInUseElsewhere // Will be connected over BLE for the page
+    }
+    return if (isOverBle) bleUrl else wifiUrl
 }
 
 /**

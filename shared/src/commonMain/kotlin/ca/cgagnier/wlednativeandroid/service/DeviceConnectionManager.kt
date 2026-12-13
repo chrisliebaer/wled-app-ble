@@ -7,8 +7,11 @@ import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.repository.DeviceStore
 import ca.cgagnier.wlednativeandroid.repository.RepositoryDao
+import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
+import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcasts
 import ca.cgagnier.wlednativeandroid.service.ble.BleConnection
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
+import ca.cgagnier.wlednativeandroid.service.ble.BleUsers
 import ca.cgagnier.wlednativeandroid.service.update.RepositoryIdResolver
 import ca.cgagnier.wlednativeandroid.service.update.UpdateTagResolver
 import ca.cgagnier.wlednativeandroid.service.update.explicitRepository
@@ -108,6 +111,21 @@ class DeviceConnectionManager(
         }
     }
 
+    private val broadcasts = BleBroadcasts(managerScope, timeProvider) { mac, broadcast ->
+        updateDevice(mac) {
+            val lastSeen = if (broadcast == null) timeProvider() else it.device.lastSeen
+            it.copy(device = it.device.copy(lastSeen = lastSeen), broadcast = broadcast)
+        }
+    }
+
+    internal val bleUsers = BleUsers(managerScope) { mac, isUsed ->
+        // Until the board broadcasts again, its last state is shown
+        _allDevicesWithState.value.firstOrNull { it.device.macAddress == mac }
+            ?.takeIf { !isUsed && it.isOnline && it.link.transport == DeviceTransport.BLE }
+            ?.lastStateAsBroadcast()?.let { broadcasts.onDisconnecting(mac, it) }
+        synchronized(lock) { sessions[mac]?.connection }?.setBleWanted(isUsed)
+    }
+
     private val lock = SynchronizedObject()
     private val sessions = mutableMapOf<String, DeviceSession>()
     private val resolvedRepositoryIds = mutableMapOf<String, Long>()
@@ -189,7 +207,10 @@ class DeviceConnectionManager(
         }
 
         toDestroy.forEach { it.destroy() }
-        toObserve.forEach { (mac, conn) -> startObservingConnection(mac, conn) }
+        toObserve.forEach { (mac, conn) ->
+            startObservingConnection(mac, conn)
+            conn.setBleWanted(bleUsers.isUsed(mac))
+        }
         return toConnect
     }
 
@@ -339,7 +360,9 @@ class DeviceConnectionManager(
 
     private fun onConnectionStatusChanged(mac: String, connection: DeviceConnection, status: WebsocketStatus) {
         if (synchronized(lock) { sessions[mac]?.connection !== connection }) return
-        updateDevice(mac) { it.copy(websocketStatus = status) }
+        updateDevice(mac) {
+            it.copy(websocketStatus = status, broadcast = it.broadcast.takeIf { status != WebsocketStatus.CONNECTED })
+        }
     }
 
     private suspend fun onIncomingStateInfo(mac: String, connection: DeviceConnection, stateInfo: DeviceStateInfo) {
@@ -508,27 +531,6 @@ class DeviceConnectionManager(
         return if (checkSucceeded) resolvedTag else current.updateVersionTag
     }
 
-    private fun hasMetadataChanged(
-        current: DeviceWithState,
-        deviceToUse: Device,
-        stateInfo: DeviceStateInfo,
-    ): Boolean {
-        val oldStateInfo = current.stateInfo ?: return true
-        val info = stateInfo.info
-        val oldInfo = oldStateInfo.info
-
-        val firmwareChanged = oldInfo.version != info.version ||
-            oldInfo.options != info.options ||
-            oldInfo.repository != info.repository
-        val hardwareChanged = oldInfo.brand != info.brand ||
-            oldInfo.product != info.product
-        val settingsChanged = current.device.branch != deviceToUse.branch ||
-            current.device.repositoryId != deviceToUse.repositoryId ||
-            current.device.skipUpdateTag != deviceToUse.skipUpdateTag
-
-        return firmwareChanged || hardwareChanged || settingsChanged
-    }
-
     private fun inferBranch(currentBranch: Branch, version: String?): Branch {
         if (currentBranch != Branch.UNKNOWN || version.isNullOrBlank()) {
             return currentBranch
@@ -632,14 +634,17 @@ class DeviceConnectionManager(
     }
 
     /**
-     * A BLE scan saw the board with [bleId]: passed to its device's connection
-     * ([DeviceConnection.onBleSeenNearby]).
+     * A BLE scan saw the board with [bleId]: its [broadcast] is shown while the device isn't connected, and the
+     * device's connection is told ([DeviceConnection.onBleSeenNearby]).
      */
-    fun onBleSeenNearby(bleId: String) {
-        val connection = synchronized(lock) {
-            sessions.values.firstOrNull { it.bleId.equals(bleId, ignoreCase = true) }?.connection
+    fun onBleSeenNearby(bleId: String, broadcast: BleBroadcast? = null) {
+        val (mac, connection) = synchronized(lock) {
+            sessions.entries.firstOrNull { it.value.bleId.equals(bleId, ignoreCase = true) }
+                ?.let { it.key to it.value.connection }
         } ?: return
-        connection.onBleSeenNearby()
+        if (connection.status.value == WebsocketStatus.CONNECTED) return
+        val isBusy = broadcast != null && broadcasts.onSeen(mac, broadcast, connection.isConnectingOverBle)
+        connection.onBleSeenNearby(isBusy)
     }
 
     /**
@@ -655,7 +660,9 @@ class DeviceConnectionManager(
         onProgress: (Int) -> Unit = {},
     ): BleMessage? {
         val connection = synchronized(lock) { sessions[mac]?.connection } ?: return null
-        return runningBleRequests.countWhile { connection.requestOverBle(data, timeout, onProgress) }
+        return runningBleRequests.countWhile {
+            bleUsers.use(mac) { connection.requestOverBle(data, timeout, onProgress) }
+        }
     }
 
     /**
@@ -761,25 +768,12 @@ class DeviceConnectionManager(
         val connection = synchronized(lock) { sessions[macAddress]?.connection } ?: return false
 
         val previousList = _allDevicesWithState.getAndUpdate { list ->
-            list.map { item ->
-                if (item.device.macAddress == macAddress && item.stateInfo != null) {
-                    item.copy(stateInfo = item.stateInfo.copy(state = applyPatch(item.stateInfo.state, patch)))
-                } else {
-                    item
-                }
-            }
+            list.map { if (it.device.macAddress == macAddress) it.patched(patch) else it }
         }
-        val previousItem = previousList.firstOrNull { it.device.macAddress == macAddress } ?: return false
-        val previousState = previousItem.stateInfo?.state
+        val previous = previousList.firstOrNull { it.device.macAddress == macAddress } ?: return false
 
-        val success = connection.sendState(patch)
-        if (!success && previousState != null) {
-            updateDevice(macAddress) { item ->
-                item.stateInfo?.let { info ->
-                    item.copy(stateInfo = info.copy(state = rollbackPatch(info.state, patch, previousState)))
-                } ?: item
-            }
-        }
+        val success = bleUsers.use(macAddress) { connection.sendState(patch) }
+        if (!success) updateDevice(macAddress) { it.rolledBack(patch, previous) }
         return success
     }
 
@@ -796,6 +790,23 @@ class DeviceConnectionManager(
     }
 }
 
+private fun hasMetadataChanged(current: DeviceWithState, deviceToUse: Device, stateInfo: DeviceStateInfo): Boolean {
+    val oldStateInfo = current.stateInfo ?: return true
+    val info = stateInfo.info
+    val oldInfo = oldStateInfo.info
+
+    val firmwareChanged = oldInfo.version != info.version ||
+        oldInfo.options != info.options ||
+        oldInfo.repository != info.repository
+    val hardwareChanged = oldInfo.brand != info.brand ||
+        oldInfo.product != info.product
+    val settingsChanged = current.device.branch != deviceToUse.branch ||
+        current.device.repositoryId != deviceToUse.repositoryId ||
+        current.device.skipUpdateTag != deviceToUse.skipUpdateTag
+
+    return firmwareChanged || hardwareChanged || settingsChanged
+}
+
 /** Counts [block] in this number while it runs. */
 private inline fun <T> MutableStateFlow<Int>.countWhile(block: () -> T): T {
     update { it + 1 }
@@ -805,6 +816,22 @@ private inline fun <T> MutableStateFlow<Int>.countWhile(block: () -> T): T {
         update { it - 1 }
     }
 }
+
+/** The last state received, as the board will broadcast it. */
+private fun DeviceWithState.lastStateAsBroadcast(): BleBroadcast? =
+    stateInfo?.let { BleBroadcast.of(it.state, rssi = link.bleRssi ?: BleBroadcast.UNKNOWN_RSSI) }
+
+private fun DeviceWithState.patched(patch: State): DeviceWithState = copy(
+    stateInfo = stateInfo?.let { it.copy(state = applyPatch(it.state, patch)) },
+    broadcast = broadcast?.with(patch),
+)
+
+private fun DeviceWithState.rolledBack(patch: State, previous: DeviceWithState): DeviceWithState = copy(
+    stateInfo = stateInfo?.let { info ->
+        previous.stateInfo?.let { info.copy(state = rollbackPatch(info.state, patch, it.state)) } ?: info
+    },
+    broadcast = broadcast?.let { previous.broadcast ?: it },
+)
 
 private fun applyPatch(original: State, patch: State): State = original.copy(
     isOn = patch.isOn ?: original.isOn,

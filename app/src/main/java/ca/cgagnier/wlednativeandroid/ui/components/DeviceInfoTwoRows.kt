@@ -1,5 +1,6 @@
 package ca.cgagnier.wlednativeandroid.ui.components
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -44,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.center
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -160,6 +162,21 @@ fun DeviceInfoTwoRows(
 }
 
 @Composable
+private fun FlexBoxScope.StatusText(@StringRes text: Int, color: Color) {
+    Text(
+        "(${stringResource(text)})",
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .flex { shrink(1f) }
+            .allowShrinkBelowMinIntrinsic()
+            .padding(start = 4.dp),
+    )
+}
+
+@Composable
 private fun FlexBoxScope.DeviceStatusBadges(
     device: DeviceWithState,
     updateTag: String?,
@@ -178,18 +195,10 @@ private fun FlexBoxScope.DeviceStatusBadges(
     }
     if (showLiveStatus && !device.isOnline && device.link.needsRePairing) {
         // The board refused BLE: it has to be paired again (in its pairing window)
-        Text(
-            "(${stringResource(R.string.ble_needs_repairing)})",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.error,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .flex { shrink(1f) }
-                .allowShrinkBelowMinIntrinsic()
-                .padding(start = 4.dp),
-        )
-    } else if (showLiveStatus && !device.isOnline) {
+        StatusText(R.string.ble_needs_repairing, MaterialTheme.colorScheme.error)
+    } else if (showLiveStatus && device.isInUseElsewhere) {
+        StatusText(R.string.ble_in_use_elsewhere, MaterialTheme.colorScheme.onSurfaceVariant)
+    } else if (showLiveStatus && !device.isOnline && !device.isNearby) {
         OfflineSinceText(
             device.device,
             currentTime = currentTime,

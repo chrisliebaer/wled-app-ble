@@ -27,11 +27,20 @@ internal expect fun Throwable.isBleAuthFailure(): Boolean
 
 /** Scans for boards advertising [BleProtocol.SERVICE_UUID]. Needs the Bluetooth permissions and the radio on. */
 class KableBleScanner : BleScanner {
+    private val serviceUuid = Uuid.parse(BleProtocol.SERVICE_UUID)
+
     override fun scan(): Flow<BleAdvertisement> = Scanner {
         filters {
-            match { services = listOf(Uuid.parse(BleProtocol.SERVICE_UUID)) }
+            match { services = listOf(serviceUuid) }
         }
-    }.advertisements.map { BleAdvertisement(bleId = it.identifier.toString(), name = it.name, rssi = it.rssi) }
+    }.advertisements.map {
+        BleAdvertisement(
+            bleId = it.identifier.toString(),
+            name = it.name,
+            rssi = it.rssi,
+            broadcast = BleBroadcast.parse(it.serviceData(serviceUuid), it.rssi),
+        )
+    }
 }
 
 /** Makes [BleConnection]s backed by Kable. */

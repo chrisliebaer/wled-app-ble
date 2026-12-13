@@ -31,8 +31,18 @@ interface DeviceConnection {
     fun destroy()
     suspend fun sendState(state: State): Boolean
 
-    /** A BLE scan saw the device's board advertising: it is in range (only a device paired over BLE uses it). */
-    fun onBleSeenNearby() = Unit
+    /**
+     * A BLE scan saw the device's board advertising: it is in range (only a device paired over BLE uses it).
+     *
+     * @param isBusy Another phone is connected to the board, so this one can't.
+     */
+    fun onBleSeenNearby(isBusy: Boolean) = Unit
+
+    /** Whether the device may be connected over BLE while Wi-Fi can't reach it; at first it may not. */
+    fun setBleWanted(isWanted: Boolean) = Unit
+
+    /** A BLE connection is being made: the board may already report it as a connected phone. */
+    val isConnectingOverBle: Boolean get() = false
 
     /** The board's state and info as it sends them over BLE after every change; nothing without BLE. */
     val bleUpdates: Flow<BleMessage> get() = emptyFlow()

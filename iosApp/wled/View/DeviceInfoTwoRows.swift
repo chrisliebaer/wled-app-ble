@@ -35,7 +35,7 @@ struct DeviceInfoTwoRows: View {
                     .lineLimit(1)
                     .fixedSize()
                     .lineSpacing(0)
-                if device.isOnline && device.link.transport == .ble {
+                if device.isNearby || (device.isOnline && device.link.transport == .ble) {
                     bleSignalLabel
                 } else {
                     let signalRssi = device.stateInfo?.info.wifi.rssi
@@ -83,7 +83,12 @@ struct DeviceInfoTwoRows: View {
                         .lineLimit(1)
                         .foregroundStyle(.red)
                         .minimumScaleFactor(0.6)
-                } else if !device.isOnline {
+                } else if device.isInUseElsewhere {
+                    Text("(In use by another phone)")
+                        .lineLimit(1)
+                        .foregroundStyle(.secondary)
+                        .minimumScaleFactor(0.6)
+                } else if !device.isOnline && !device.isNearby {
                     OfflineSinceText(device: device)
                         .lineLimit(1)
                         .allowsTightening(true)
@@ -113,7 +118,7 @@ struct DeviceInfoTwoRows: View {
     /// The Bluetooth signal, shown in place of the Wi-Fi one while the device is reached over BLE, and next to it
     /// (as not connected) while a device paired over BLE is offline.
     private var bleSignalLabel: some View {
-        let rssi = device.isOnline ? device.link.bleRssi : nil
+        let rssi = device.isOnline ? device.link.bleRssi : device.broadcast.map { KotlinInt(int: $0.rssi) }
         return Label {
             Text(rssi.map { "Bluetooth signal: \($0.intValue) dBm" } ?? "Offline")
         } icon: {

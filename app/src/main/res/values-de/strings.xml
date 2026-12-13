@@ -64,6 +64,7 @@
     <string name="ble_scan">Nach Bluetooth-Boards suchen</string>
     <string name="ble_nearby_boards">Bluetooth-Geräte</string>
     <string name="ble_no_boards_found">Noch keine Boards gefunden</string>
+    <string name="ble_in_use_elsewhere">Mit anderem Telefon verbunden</string>
     <string name="ble_needs_repairing">Muss neu gekoppelt werden</string>
     <string name="show_hidden_devices">Verborgene Geräte anzeigen</string>
     <string name="hide_hidden_devices">Verborgene Geräte ausblenden</string>

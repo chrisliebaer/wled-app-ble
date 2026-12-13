@@ -60,12 +60,16 @@ class WifiOrBleConnectionTest {
 
     private fun encode(value: DeviceStateInfo) = defaultJson.encodeToString(DeviceStateInfo.serializer(), value)
 
-    private fun TestScope.connection(withWifi: Boolean = true, withBle: Boolean = true) = WifiOrBleConnection(
-        wifi = wifi.takeIf { withWifi },
-        ble = ble.takeIf { withBle },
-        json = defaultJson,
-        scope = CoroutineScope(backgroundScope.coroutineContext),
-    ).also { runCurrent() }
+    private fun TestScope.connection(withWifi: Boolean = true, withBle: Boolean = true, isBleWanted: Boolean = true) =
+        WifiOrBleConnection(
+            wifi = wifi.takeIf { withWifi },
+            ble = ble.takeIf { withBle },
+            json = defaultJson,
+            scope = CoroutineScope(backgroundScope.coroutineContext),
+        ).also {
+            if (isBleWanted) it.setBleWanted(true)
+            runCurrent()
+        }
 
     /** Wi-Fi failed often enough for BLE to take over, and BLE connected. */
     private fun TestScope.connectedOverBle(): WifiOrBleConnection = connection().also {
@@ -111,8 +115,35 @@ class WifiOrBleConnectionTest {
     fun aBoardSeenNearbyConnectsBleWithoutWaitingForWifi() = runTest {
         val connection = connection()
 
-        connection.onBleSeenNearby()
+        connection.onBleSeenNearby(isBusy = false)
         runCurrent()
+
+        assertEquals(1, ble.connectCalls)
+    }
+
+    @Test
+    fun aBoardUsedByAnotherPhoneIsntTriedUntilItIsFree() = runTest {
+        val connection = connection()
+        connection.onBleSeenNearby(isBusy = true)
+        wifi.failedConnectAttempts.value = 5
+        runCurrent()
+        assertEquals(0, ble.connectCalls)
+
+        connection.onBleSeenNearby(isBusy = false)
+        runCurrent()
+
+        assertEquals(1, ble.connectCalls)
+    }
+
+    @Test
+    fun runningAttemptsStopWhenAnotherPhoneUsesTheBoard() = runTest {
+        ble.connectResult = BleStatus.DISCONNECTED
+        val connection = connection()
+        connection.onBleSeenNearby(isBusy = false)
+        runCurrent()
+
+        connection.onBleSeenNearby(isBusy = true)
+        advanceTimeBy(60.seconds)
 
         assertEquals(1, ble.connectCalls)
     }
@@ -123,10 +154,49 @@ class WifiOrBleConnectionTest {
         wifi.status.value = WebsocketStatus.CONNECTED
         runCurrent()
 
-        connection.onBleSeenNearby()
+        connection.onBleSeenNearby(isBusy = false)
         runCurrent()
 
         assertEquals(0, ble.connectCalls)
+    }
+
+    @Test
+    fun aBoardSeenNearbyIsOnlyConnectedOnceItIsNeeded() = runTest {
+        val connection = connection(isBleWanted = false)
+        connection.onBleSeenNearby(isBusy = false)
+        wifi.failedConnectAttempts.value = 5
+        runCurrent()
+        assertEquals(0, ble.connectCalls)
+
+        connection.setBleWanted(true)
+        runCurrent()
+
+        assertEquals(1, ble.connectCalls)
+    }
+
+    @Test
+    fun bleIsDroppedWhenItIsNoLongerNeeded() = runTest {
+        val connection = connectedOverBle()
+
+        connection.setBleWanted(false)
+        runCurrent()
+
+        assertEquals(WebsocketStatus.DISCONNECTED, connection.status.value)
+        assertEquals(1, ble.disconnectCalls)
+        assertEquals(ConnectionLink(), connection.link.value)
+    }
+
+    @Test
+    fun aStateSentToABoardNearbyWaitsForTheConnection() = runTest {
+        val connection = connection(isBleWanted = false)
+        ble.answers = ble.answers + ("POST /json/si" to BleMessage(BleProtocol.STATUS_OK, ByteArray(0)))
+        connection.onBleSeenNearby(isBusy = false)
+        connection.setBleWanted(true)
+
+        connection.sendState(State(isOn = true))
+
+        assertEquals(WebsocketStatus.CONNECTED, connection.status.value)
+        assertTrue(ble.requests.any { it.startsWith("POST /json/si") })
     }
 
     @Test
