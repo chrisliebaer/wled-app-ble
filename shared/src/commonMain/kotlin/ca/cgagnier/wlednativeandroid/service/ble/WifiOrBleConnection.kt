@@ -66,7 +66,8 @@ class WifiOrBleConnectionFactory(
 
 /**
  * @property wifiAttemptsBeforeBle Failed Wi-Fi attempts in a row before falling back to BLE.
- * @property bleRetryDelay Wait between BLE connection attempts while Wi-Fi stays unreachable.
+ * @property bleRetryDelay Longest wait between BLE connection attempts while Wi-Fi stays unreachable. The first ones
+ *   follow quickly: on Android, an attempt sometimes fails at once although the board is in range.
  * @property rssiInterval How often the BLE signal strength is read while connected over BLE.
  */
 data class WifiOrBleConfig(
@@ -228,12 +229,14 @@ class WifiOrBleConnection(
 
     /** Connects over BLE and serves the device until the link drops, retrying while Wi-Fi stays unreachable. */
     private suspend fun runBle(connection: BleConnection) {
+        var retryDelay = FIRST_BLE_RETRY_DELAY
         try {
             while (true) {
                 bleStatus.value = WebsocketStatus.CONNECTING
                 when (connection.connect()) {
                     BleStatus.CONNECTED -> {
                         _link.update { it.copy(needsRePairing = false) }
+                        retryDelay = FIRST_BLE_RETRY_DELAY
                         serveBle(connection)
                     }
 
@@ -246,7 +249,8 @@ class WifiOrBleConnection(
                     else -> Unit
                 }
                 bleStatus.value = WebsocketStatus.DISCONNECTED
-                delay(config.bleRetryDelay)
+                delay(retryDelay)
+                retryDelay = minOf(retryDelay * 2, config.bleRetryDelay)
             }
         } finally {
             bleStatus.value = WebsocketStatus.DISCONNECTED
@@ -308,6 +312,7 @@ class WifiOrBleConnection(
         const val STATE_PATCH_REQUEST = "POST /json/si"
         const val STATE_BUFFER = 8
         val RECONNECT_TIMEOUT = 15.seconds
+        val FIRST_BLE_RETRY_DELAY = 1.seconds
 
         fun combinedStatus(wifi: WebsocketStatus, ble: WebsocketStatus): WebsocketStatus = when {
             wifi == WebsocketStatus.CONNECTED || ble == WebsocketStatus.CONNECTED -> WebsocketStatus.CONNECTED

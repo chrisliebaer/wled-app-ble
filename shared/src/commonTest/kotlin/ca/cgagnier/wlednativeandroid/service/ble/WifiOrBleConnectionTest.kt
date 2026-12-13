@@ -299,13 +299,19 @@ class WifiOrBleConnectionTest {
     }
 
     @Test
-    fun aFailedBleConnectionIsRetriedAfterTheDelay() = runTest {
+    fun aFailedBleConnectionIsRetriedQuicklyAtFirst() = runTest {
         ble.connectResult = BleStatus.DISCONNECTED
-        connectedOverBle()
+        val connection = connection(withWifi = false)
+        connection.connect()
+        runCurrent()
 
-        advanceTimeBy(15.seconds + 1.seconds)
+        val attempts = listOf(1, 2, 4, 8, 15, 15).map { seconds ->
+            advanceTimeBy(seconds.seconds)
+            runCurrent()
+            ble.connectCalls
+        }
 
-        assertEquals(2, ble.connectCalls)
+        assertEquals(listOf(2, 3, 4, 5, 6, 7), attempts)
     }
 
     @Test
