@@ -386,7 +386,8 @@ private extension DeviceWebsocketListViewModelTests {
             backgroundPauseDelayMs: delayMs,
             lastSeenPersistIntervalMs: 30000,
             updateCheckCacheTtlMs: 3600000,
-            updateCheckRetryIntervalMs: 60000
+            updateCheckRetryIntervalMs: 60000,
+            isPausedAtStart: false
         )
         return AppDatabase(inMemory: true, config: fastPauseConfig)
     }

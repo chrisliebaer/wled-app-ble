@@ -57,11 +57,16 @@ const val DEFAULT_LAST_SEEN_PERSIST_INTERVAL_MS = 30_000L
 const val DEFAULT_UPDATE_CHECK_CACHE_TTL_MS = 3_600_000L // 1 hour
 const val DEFAULT_UPDATE_CHECK_RETRY_INTERVAL_MS = 60_000L // 1 minute
 
+/**
+ * @property isPausedAtStart Connects nothing before the app is opened ([DeviceConnectionManager.onForeground]): on
+ *   Android, the app also starts without being opened, e.g. for a widget.
+ */
 data class DeviceConnectionManagerConfig(
     val backgroundPauseDelayMs: Long = DEFAULT_BACKGROUND_PAUSE_DELAY_MS,
     val lastSeenPersistIntervalMs: Long = DEFAULT_LAST_SEEN_PERSIST_INTERVAL_MS,
     val updateCheckCacheTtlMs: Long = DEFAULT_UPDATE_CHECK_CACHE_TTL_MS,
     val updateCheckRetryIntervalMs: Long = DEFAULT_UPDATE_CHECK_RETRY_INTERVAL_MS,
+    val isPausedAtStart: Boolean = false,
 )
 
 /**
@@ -90,7 +95,7 @@ class DeviceConnectionManager(
     private val _allDevicesWithState = MutableStateFlow<List<DeviceWithState>>(emptyList())
     val allDevicesWithState: StateFlow<List<DeviceWithState>> = _allDevicesWithState.asStateFlow()
 
-    private val _isPaused = MutableStateFlow(false)
+    private val _isPaused = MutableStateFlow(config.isPausedAtStart)
     val isPaused: StateFlow<Boolean> = _isPaused.asStateFlow()
 
     /** Number of requests over BLE that wait for their answer: [onBackground] lets them finish. */

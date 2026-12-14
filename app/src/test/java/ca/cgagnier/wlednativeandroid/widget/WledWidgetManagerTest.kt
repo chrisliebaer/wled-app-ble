@@ -5,6 +5,7 @@ import androidx.glance.GlanceId
 import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.WifiSignalLevel
+import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.Segment
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.repository.DeviceRepository
@@ -42,6 +43,7 @@ class WledWidgetManagerTest {
     private lateinit var widgetStorage: FakeWidgetStorage
     private lateinit var widgetManager: WledWidgetManager
     private var readBroadcast: suspend (String) -> BleBroadcast? = { null }
+    private var sendOverBle: suspend (JsonPost) -> State? = { null }
 
     @BeforeEach
     fun setUp() {
@@ -51,7 +53,13 @@ class WledWidgetManagerTest {
         deviceApiFactory = mockk()
         deviceRepository = mockk()
         widgetStorage = FakeWidgetStorage()
-        widgetManager = WledWidgetManager(deviceApiFactory, deviceRepository, widgetStorage) { readBroadcast(it) }
+        widgetManager = WledWidgetManager(
+            deviceApiFactory,
+            deviceRepository,
+            widgetStorage,
+            readBroadcast = { readBroadcast(it) },
+            sendOverBle = { _, patch -> sendOverBle(patch) },
+        )
     }
 
     @Test
@@ -234,6 +242,75 @@ class WledWidgetManagerTest {
         readBroadcast = { broadcast }
 
         widgetManager.refreshFromBroadcast(context, glanceId, requestedAtMillis = 0L)
+
+        assertNull(widgetStorage.savedUpdates[glanceId])
+    }
+
+    @Test
+    fun `toggleOverBle shows the target at once and then the board's state`() = runTest {
+        val glanceId = registerPairedWidget(answer = null)
+        readBroadcast = { broadcast.copy(isOn = false) }
+        sendOverBle = { patch ->
+            delay(2_000L)
+            onlineState(isOn = patch.isOn == true)
+        }
+
+        val job = launch {
+            widgetManager.toggleOverBle(context, glanceId, targetState = true, requestedAtMillis = Long.MAX_VALUE)
+        }
+        advanceTimeBy(WledWidgetManager.WIFI_HEAD_START_MILLIS + 1)
+        assertTrue(widgetStorage.savedUpdates.getValue(glanceId).isOn)
+        assertNull(widgetStorage.savedUpdates.getValue(glanceId).bleRssi)
+        job.join()
+
+        val saved = widgetStorage.savedUpdates.getValue(glanceId)
+        assertTrue(saved.isOn)
+        assertEquals(-71, saved.bleRssi)
+    }
+
+    @Test
+    fun `toggleOverBle shows the real state again when the board can't be reached`() = runTest {
+        val glanceId = registerPairedWidget(answer = null)
+        readBroadcast = { broadcast.copy(isOn = false) }
+
+        widgetManager.toggleOverBle(context, glanceId, targetState = true, requestedAtMillis = Long.MAX_VALUE)
+
+        val saved = widgetStorage.savedUpdates.getValue(glanceId)
+        assertTrue(saved.isOnline)
+        assertFalse(saved.isOn)
+    }
+
+    @Test
+    fun `toggleOverBle doesn't connect when Wi-Fi has answered`() = runTest {
+        val glanceId = registerPairedWidget(answer = null)
+        var isSent = false
+        sendOverBle = {
+            isSent = true
+            null
+        }
+
+        // The widget was updated after the tap and shows the target
+        widgetManager.toggleOverBle(context, glanceId, targetState = false, requestedAtMillis = 0L)
+
+        assertFalse(isSent)
+        assertNull(widgetStorage.savedUpdates[glanceId])
+    }
+
+    @Test
+    fun `toggleOverBle still switches when a refresh brought the old state after the tap`() = runTest {
+        val glanceId = registerPairedWidget(answer = null)
+        sendOverBle = { patch -> onlineState(isOn = patch.isOn == true) }
+
+        widgetManager.toggleOverBle(context, glanceId, targetState = true, requestedAtMillis = 0L)
+
+        assertTrue(widgetStorage.savedUpdates.getValue(glanceId).isOn)
+    }
+
+    @Test
+    fun `toggleState without an answer leaves a device paired over BLE to toggleOverBle`() = runTest {
+        val glanceId = registerPairedWidget(answer = null)
+
+        widgetManager.toggleState(context, glanceId, targetState = true)
 
         assertNull(widgetStorage.savedUpdates[glanceId])
     }

@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -27,8 +28,8 @@ import org.koin.core.component.inject
  * with a network constraint is exempt from Battery Saver, Doze and App Standby network
  * restrictions, so the tap reaches the device right away.
  *
- * Work that only listens for a board's broadcast ([WidgetActionRequest.isBroadcastOnly]) has no such constraint: it has
- * to run without a network, or when Android doesn't let the app use mobile data in the background.
+ * Work over BLE ([WidgetActionRequest.isOverBle]) has no such constraint: it has to run without a network, or when
+ * Android doesn't let the app use mobile data in the background.
  */
 class WidgetActionWorker(appContext: Context, params: WorkerParameters) :
     CoroutineWorker(appContext, params),
@@ -44,16 +45,26 @@ class WidgetActionWorker(appContext: Context, params: WorkerParameters) :
             return Result.success()
         }
 
-        val powerState = request.powerStateToSend(System.currentTimeMillis())
-        when {
-            request.isBroadcastOnly ->
-                widgetManager.refreshFromBroadcast(applicationContext, glanceId, request.requestedAtMillis)
-
-            powerState != null -> widgetManager.toggleState(applicationContext, glanceId, powerState)
-
-            else -> widgetManager.refreshWidget(applicationContext, glanceId)
-        }
+        if (request.isOverBle) runOverBle(glanceId, request) else runOverNetwork(glanceId, request)
         return Result.success()
+    }
+
+    private suspend fun runOverNetwork(glanceId: GlanceId, request: WidgetActionRequest) {
+        val powerState = request.powerStateToSend(System.currentTimeMillis())
+        if (powerState != null) {
+            widgetManager.toggleState(applicationContext, glanceId, powerState)
+        } else {
+            widgetManager.refreshWidget(applicationContext, glanceId)
+        }
+    }
+
+    private suspend fun runOverBle(glanceId: GlanceId, request: WidgetActionRequest) {
+        val powerState = request.powerStateToSend(System.currentTimeMillis())
+        if (powerState != null) {
+            widgetManager.toggleOverBle(applicationContext, glanceId, powerState, request.requestedAtMillis)
+        } else {
+            widgetManager.refreshFromBroadcast(applicationContext, glanceId, request.requestedAtMillis)
+        }
     }
 
     /** Only called below Android 12, where expedited work runs as a foreground service. */
@@ -82,7 +93,7 @@ class WidgetActionWorker(appContext: Context, params: WorkerParameters) :
 
         internal fun enqueue(context: Context, request: WidgetActionRequest) {
             // The network constraint is what exempts expedited work from Battery Saver.
-            val networkType = if (request.isBroadcastOnly) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED
+            val networkType = if (request.isOverBle) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED
             val workRequest = OneTimeWorkRequestBuilder<WidgetActionWorker>()
                 .setInputData(request.toInputData())
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(networkType).build())

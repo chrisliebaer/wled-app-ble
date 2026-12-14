@@ -72,6 +72,19 @@ class DeviceConnectionManagerBleTest {
         assertEquals(1, oldConnection.destroyCallCount)
     }
 
+    @Test
+    fun pausedAtStartNothingConnectsBeforeTheAppIsOpened() = runTest {
+        val manager = createTestManager(store, factory, DeviceConnectionManagerConfig(isPausedAtStart = true))
+        store.allDevicesFlow.value = listOf(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+        advanceUntilIdle()
+        val connection = factory.createdConnections.getValue(ADDRESS)
+        assertEquals(0, connection.connectCallCount)
+
+        manager.onForeground()
+
+        assertEquals(1, connection.resumeCallCount)
+    }
+
     /** The app goes to the background during a request; returns the connection and manager once it would be paused. */
     private fun TestScope.inBackgroundDuringARequest(): Pair<DeviceConnectionManager, FakeDeviceConnection> {
         val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))

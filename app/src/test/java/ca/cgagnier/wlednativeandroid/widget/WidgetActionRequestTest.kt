@@ -49,6 +49,20 @@ class WidgetActionRequestTest {
     }
 
     @Test
+    fun `input data keeps that the request is over BLE`() {
+        val request = WidgetActionRequest(appWidgetId = 7, targetIsOn = true, requestedAtMillis = 5L, isOverBle = true)
+
+        assertEquals(request, WidgetActionRequest.fromInputData(request.toInputData()))
+    }
+
+    @Test
+    fun `requests over BLE and over the network for the same widget use separate unique work`() {
+        val request = WidgetActionRequest(appWidgetId = 7, targetIsOn = true)
+
+        assertNotEquals(request.uniqueWorkName, request.copy(isOverBle = true).uniqueWorkName)
+    }
+
+    @Test
     fun `power and refresh requests for the same widget use separate unique work`() {
         val power = WidgetActionRequest(appWidgetId = 42, targetIsOn = true)
         val refresh = WidgetActionRequest(appWidgetId = 42, targetIsOn = null)

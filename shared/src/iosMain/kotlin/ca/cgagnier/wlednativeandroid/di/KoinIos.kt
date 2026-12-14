@@ -52,6 +52,7 @@ internal val iosPlatformModule
         single<HttpClient> { DeviceApiFactory.createHttpClient(json = get()) } onClose { it?.close() }
         single<NetworkConnectivityManager> { IosNetworkConnectivityManager(get()) }
         single<BluetoothPlatformState> { IosBluetoothPlatformState() }
+        single { DeviceConnectionManagerConfig() }
     }
 
 /**

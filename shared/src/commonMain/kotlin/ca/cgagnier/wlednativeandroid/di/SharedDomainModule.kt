@@ -2,10 +2,10 @@ package ca.cgagnier.wlednativeandroid.di
 
 import ca.cgagnier.wlednativeandroid.domain.AddressValidator
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
-import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManagerConfig
 import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
 import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_CLIENT
 import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_TIMEOUT
+import ca.cgagnier.wlednativeandroid.service.ble.BleStateSender
 import ca.cgagnier.wlednativeandroid.service.ble.DevicePairedBleBoardStore
 import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
 import ca.cgagnier.wlednativeandroid.service.ble.PairedBleBoardStore
@@ -39,7 +39,6 @@ internal val sharedDomainModule: Module
         single { ReleaseService(get(), get(), get(IO_DISPATCHER)) }
         singleOf(::DeviceUpdateManager)
         single<UpdateTagResolver> { get<DeviceUpdateManager>() }
-        single { DeviceConnectionManagerConfig() }
         single {
             SoundSyncDeviceConfigService(
                 deviceApiFactory = get(),
@@ -61,6 +60,7 @@ internal val sharedDomainModule: Module
         } onClose {
             it?.destroy()
         }
+        singleOf(::BleStateSender)
         single(BLE_HTTP_CLIENT) {
             val connectionManager = get<DeviceConnectionManager>()
             bleHttpClient { mac, data, onProgress ->

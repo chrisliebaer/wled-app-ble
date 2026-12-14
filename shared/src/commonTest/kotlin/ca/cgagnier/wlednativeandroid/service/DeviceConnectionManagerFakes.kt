@@ -188,6 +188,7 @@ internal class FakeRepositoryIdResolver : RepositoryIdResolver {
 internal fun TestScope.createTestManager(
     store: FakeDeviceStore,
     factory: FakeDeviceConnectionFactory,
+    config: DeviceConnectionManagerConfig = DeviceConnectionManagerConfig(),
 ): DeviceConnectionManager {
     val testDispatcher = StandardTestDispatcher(testScheduler)
     val scope = CoroutineScope(testDispatcher + SupervisorJob())
@@ -201,5 +202,6 @@ internal fun TestScope.createTestManager(
         coroutineScope = scope,
         backgroundDispatcher = testDispatcher,
         ioDispatcher = testDispatcher,
+        config = config,
     )
 }

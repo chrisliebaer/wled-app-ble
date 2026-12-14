@@ -15,6 +15,7 @@ import ca.cgagnier.wlednativeandroid.repository.migrations.LegacyProtoToKotlinxP
 import ca.cgagnier.wlednativeandroid.repository.migrations.UserPreferencesV0ToV1
 import ca.cgagnier.wlednativeandroid.service.AndroidDeviceDiscovery
 import ca.cgagnier.wlednativeandroid.service.AndroidNetworkConnectivityManager
+import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManagerConfig
 import ca.cgagnier.wlednativeandroid.service.DeviceDiscovery
 import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
 import ca.cgagnier.wlednativeandroid.service.NetworkConnectivityManager
@@ -23,6 +24,7 @@ import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.service.api.createHttpClient
 import ca.cgagnier.wlednativeandroid.service.ble.AndroidBluetoothPlatformState
 import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcastReader
+import ca.cgagnier.wlednativeandroid.service.ble.BleStateSender
 import ca.cgagnier.wlednativeandroid.service.ble.BluetoothPlatformState
 import ca.cgagnier.wlednativeandroid.service.bleupdate.BleFirmwareUpdate
 import ca.cgagnier.wlednativeandroid.service.bleupdate.BleUpdateNotifications
@@ -112,10 +114,11 @@ val appModule: Module = module {
         ProcessLifecycleOwner.get().lifecycle
     }
 
+    single { DeviceConnectionManagerConfig(isPausedAtStart = true) }
     singleOf(::DeepLinkHandler)
     singleOf(::ChangelogProvider)
     single {
-        WledWidgetManager(get(), get(), get<BleBroadcastReader>()::read)
+        WledWidgetManager(get(), get(), get<BleBroadcastReader>()::read, get<BleStateSender>()::send)
     }
     single {
         val context = androidContext()
