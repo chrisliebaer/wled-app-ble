@@ -2,6 +2,8 @@ package ca.cgagnier.wlednativeandroid.service.ble
 
 import ca.cgagnier.wlednativeandroid.model.BleSignalLevel
 import ca.cgagnier.wlednativeandroid.model.Device
+import ca.cgagnier.wlednativeandroid.model.bleBoardName
+import ca.cgagnier.wlednativeandroid.model.resolveDeviceName
 import ca.cgagnier.wlednativeandroid.model.wledapi.Info
 import ca.cgagnier.wlednativeandroid.repository.DeviceRepository
 import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
@@ -38,6 +40,7 @@ private val logger = Logger.withTag("NearbyBleBoards")
  *
  * @property isPairing A pairing attempt started from a tap is in progress.
  * @property missedScans Full scans in a row that didn't see the board (reset by any advertisement).
+ * @property isInList The board is in the device list already: pairing adds Bluetooth to it.
  */
 data class NearbyBleBoard(
     val bleId: String,
@@ -45,6 +48,7 @@ data class NearbyBleBoard(
     val rssi: Int,
     val isPairing: Boolean = false,
     val missedScans: Int = 0,
+    val isInList: Boolean = false,
 ) {
     val signalLevel: BleSignalLevel get() = BleSignalLevel.fromRssi(rssi)
 }
@@ -77,6 +81,9 @@ class BleScanRound internal constructor(private val job: Job) {
 /** Where paired boards are stored: the device database, keyed by the Wi-Fi MAC. */
 interface PairedBleBoardStore {
     suspend fun isPaired(bleId: String): Boolean
+
+    /** The device in the list with this MAC address, paired or not. */
+    suspend fun find(macAddress: String): Device?
 
     /** Saves the board under `info.mac` with [bleId]; null if [info] has no MAC. */
     suspend fun save(bleId: String, info: Info): Device?
@@ -159,13 +166,25 @@ class NearbyBleBoards(
             onPairedBoardSeen(advertisement)
             return
         }
+        val mac = advertisement.macAddress
+        val device = mac?.let { store.find(it) }
         _boards.update { boards ->
             val known = boards[advertisement.bleId]
-            val board = known?.copy(rssi = advertisement.rssi, name = advertisement.name ?: known.name, missedScans = 0)
+            val board = known?.copy(rssi = advertisement.rssi, missedScans = 0)
                 ?: NearbyBleBoard(advertisement.bleId, advertisement.name, advertisement.rssi)
-            boards + (board.bleId to board)
+            val named = when {
+                mac != null -> board.copy(name = nameOf(device, advertisement.bleId, mac), isInList = device != null)
+
+                // The MAC address comes in a second packet, which may be missed
+                else -> board.copy(name = known?.name ?: advertisement.name)
+            }
+            boards + (board.bleId to named)
         }
     }
+
+    /** The name the board will have once paired. */
+    private fun nameOf(device: Device?, bleId: String, mac: String): String =
+        resolveDeviceName(device?.copy(bleId = bleId), bleBoardName(mac))
 
     /**
      * Connects to the board (the phone pairs if it has no bond yet: the board must be in its pairing window),
@@ -228,6 +247,8 @@ class DevicePairedBleBoardStore(
     private val firstContact: DeviceFirstContactService,
 ) : PairedBleBoardStore {
     override suspend fun isPaired(bleId: String): Boolean = repository.findDeviceByBleId(bleId) != null
+
+    override suspend fun find(macAddress: String): Device? = repository.findDeviceByMacAddress(macAddress)
 
     override suspend fun save(bleId: String, info: Info): Device? = firstContact.upsertPairedBleDevice(bleId, info)
 }

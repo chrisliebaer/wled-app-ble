@@ -44,6 +44,7 @@ data class BleBroadcast(
         private const val FLAG_BUSY = 0x02
         private const val COLOR_START = 2
         private const val LENGTH = 5
+        private const val MAC_LENGTH = 6
 
         /** What a board in [state] will broadcast once this phone isn't connected any more. */
         fun of(state: State, rssi: Int): BleBroadcast = BleBroadcast(
@@ -66,6 +67,10 @@ data class BleBroadcast(
                 rssi = rssi,
             )
         }
+
+        /** The MAC address that follows the state in [data], written as in `/json/info`. */
+        fun parseMacAddress(data: ByteArray?): String? =
+            data?.takeIf { it.size >= LENGTH + MAC_LENGTH }?.toHexString(LENGTH, LENGTH + MAC_LENGTH)
     }
 }
 

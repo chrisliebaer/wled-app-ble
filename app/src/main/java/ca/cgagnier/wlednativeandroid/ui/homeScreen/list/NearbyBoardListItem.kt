@@ -46,8 +46,13 @@ fun NearbyBoardListItem(board: NearbyBleBoard, onClick: () -> Unit, modifier: Mo
                     board.name ?: stringResource(R.string.ble_unnamed_board),
                     style = MaterialTheme.typography.titleMedium,
                 )
+                val status = when {
+                    board.isPairing -> R.string.ble_pairing
+                    board.isInList -> R.string.ble_found_in_list
+                    else -> R.string.ble_found_not_paired
+                }
                 Text(
-                    stringResource(if (board.isPairing) R.string.ble_pairing else R.string.ble_found_not_paired),
+                    stringResource(status),
                     style = MaterialTheme.typography.labelLarge,
                 )
             }

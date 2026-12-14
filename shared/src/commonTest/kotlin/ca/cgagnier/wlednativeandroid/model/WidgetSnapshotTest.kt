@@ -250,4 +250,14 @@ class WidgetSnapshotTest {
         )
         assertEquals(WifiSignalLevel.OFFLINE, snapshot.signalLevel)
     }
+
+    @Test
+    fun onlyAPairedDeviceWithTheDefaultNameIsNamedAfterItsMacAddress() {
+        val device = Device(macAddress = "9c139eba7500", address = "", originalName = "WLED")
+
+        assertEquals("WLED", resolveDeviceName(device, "New"))
+        assertEquals("WLED_BA7500", resolveDeviceName(device.copy(bleId = "id"), "New"))
+        assertEquals("Porch", resolveDeviceName(device.copy(bleId = "id", customName = "Porch"), "New"))
+        assertEquals("Dig-Uno", resolveDeviceName(device.copy(bleId = "id", originalName = "Dig-Uno"), "New"))
+    }
 }

@@ -59,6 +59,7 @@
     <string name="bluetooth_permission_denied">Bluetooth permission denied. Turn the switch on again to grant it.</string>
     <string name="nearby_ble_devices">Found Nearby (Bluetooth)</string>
     <string name="ble_found_not_paired">Found, not paired</string>
+    <string name="ble_found_in_list">In your list, tap to add Bluetooth</string>
     <string name="ble_pairing">Pairing…</string>
     <string name="ble_unnamed_board">WLED (Bluetooth)</string>
     <string name="ble_signal_strength">Bluetooth signal: <xliff:g example="-62" id="strength">%1$d</xliff:g> dBm</string>

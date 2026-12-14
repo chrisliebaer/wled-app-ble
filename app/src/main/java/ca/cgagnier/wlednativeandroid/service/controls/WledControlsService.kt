@@ -16,6 +16,7 @@ import androidx.annotation.RequiresApi
 import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.domain.DeepLinkHandler
 import ca.cgagnier.wlednativeandroid.model.Device
+import ca.cgagnier.wlednativeandroid.model.resolveDeviceName
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.repository.DeviceRepository
@@ -231,7 +232,7 @@ class WledControlsService : ControlsProviderService() {
 
     private fun createStatelessControl(device: Device): Control {
         val pendingIntent = createPendingIntent(device)
-        val displayName = device.customName.ifBlank { device.originalName.ifBlank { device.address } }
+        val displayName = resolveDeviceName(device, device.address)
 
         return Control.StatelessBuilder(device.macAddress, pendingIntent)
             .setTitle(displayName)
@@ -242,7 +243,7 @@ class WledControlsService : ControlsProviderService() {
 
     private fun createStatefulControl(device: Device, state: DeviceControlState, status: Int): Control {
         val pendingIntent = createPendingIntent(device)
-        val displayName = device.customName.ifBlank { device.originalName.ifBlank { device.address } }
+        val displayName = resolveDeviceName(device, device.address)
         val brightnessPercent = brightnessToPercent(state.brightness)
 
         val template = ToggleRangeTemplate(

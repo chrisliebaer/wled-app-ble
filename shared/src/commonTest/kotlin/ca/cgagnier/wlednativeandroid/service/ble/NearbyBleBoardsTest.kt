@@ -26,10 +26,13 @@ class NearbyBleBoardsTest {
     private val connection = FakeBleConnection(bleId = BLE_ID, answers = mapOf("GET /json/info" to infoMessage()))
     private val savedBoards = mutableMapOf<String, Info>()
     private var pairedIds = setOf<String>()
+    private var listed = listOf<Device>()
     private val pairedSeen = mutableListOf<String>()
 
     private val store = object : PairedBleBoardStore {
         override suspend fun isPaired(bleId: String) = bleId in pairedIds
+
+        override suspend fun find(macAddress: String) = listed.firstOrNull { it.macAddress == macAddress }
 
         override suspend fun save(bleId: String, info: Info): Device? {
             val mac = info.macAddress ?: return null
@@ -52,8 +55,13 @@ class NearbyBleBoardsTest {
         runCurrent()
     }
 
-    private suspend fun TestScope.found(bleId: String = BLE_ID, name: String? = "WLED-BLE", rssi: Int = -65) {
-        advertisements.emit(BleAdvertisement(bleId, name, rssi))
+    private suspend fun TestScope.found(
+        bleId: String = BLE_ID,
+        name: String? = "WLED-BLE",
+        rssi: Int = -65,
+        mac: String? = null,
+    ) {
+        advertisements.emit(BleAdvertisement(bleId, name, rssi, macAddress = mac))
         runCurrent()
     }
 
@@ -89,6 +97,38 @@ class NearbyBleBoardsTest {
         found()
 
         assertEquals(NearbyBleBoard(BLE_ID, "WLED-BLE", -65), boards.boards.value[BLE_ID])
+    }
+
+    @Test
+    fun aNewBoardIsNamedAfterItsMacAddress() = runTest {
+        val boards = scanning()
+
+        found(name = "WLED") // The packet with the MAC address was missed
+        assertEquals("WLED", boards.boards.value[BLE_ID]?.name)
+        found(name = "WLED", mac = "9c139eba7500")
+        found(name = "WLED")
+
+        assertEquals(NearbyBleBoard(BLE_ID, "WLED_BA7500", -65), boards.boards.value[BLE_ID])
+    }
+
+    @Test
+    fun aBoardInTheListKeepsItsName() = runTest {
+        listed = listOf(Device(macAddress = "9c139eba7500", address = "192.168.1.5", originalName = "Dig-Uno-V3"))
+        val boards = scanning()
+
+        found(name = "WLED", mac = "9c139eba7500")
+
+        assertEquals(NearbyBleBoard(BLE_ID, "Dig-Uno-V3", -65, isInList = true), boards.boards.value[BLE_ID])
+    }
+
+    @Test
+    fun aBoardInTheListWithTheDefaultNameIsNamedAfterItsMacAddress() = runTest {
+        listed = listOf(Device(macAddress = "9c139eba7500", address = "192.168.1.5", originalName = "WLED"))
+        val boards = scanning()
+
+        found(name = "WLED", mac = "9c139eba7500")
+
+        assertEquals("WLED_BA7500", boards.boards.value[BLE_ID]?.name)
     }
 
     @Test

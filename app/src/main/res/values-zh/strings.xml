@@ -55,6 +55,7 @@
     <string name="bluetooth_permission_denied">蓝牙权限被拒绝。再次打开开关以授予权限。</string>
     <string name="nearby_ble_devices">附近发现（蓝牙）</string>
     <string name="ble_found_not_paired">已发现，未配对</string>
+    <string name="ble_found_in_list">已在列表中，点按以添加蓝牙</string>
     <string name="ble_pairing">正在配对…</string>
     <string name="ble_unnamed_board">WLED（蓝牙）</string>
     <string name="ble_signal_strength">蓝牙信号：<xliff:g example="-62" id="strength">%1$d</xliff:g> dBm</string>

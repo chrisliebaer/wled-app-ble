@@ -44,12 +44,17 @@ struct BleSignalIcon: View {
 struct NearbyBoardRow: View {
     let board: NearbyBleBoard
 
+    private var status: LocalizedStringKey {
+        if board.isPairing { return "Pairing…" }
+        return board.isInList ? "In your list, tap to add Bluetooth" : "Found, not paired"
+    }
+
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(board.displayName)
                     .font(.headline)
-                Text(board.isPairing ? "Pairing…" : "Found, not paired")
+                Text(status)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }

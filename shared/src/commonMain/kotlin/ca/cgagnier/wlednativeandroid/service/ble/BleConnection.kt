@@ -14,8 +14,16 @@ import kotlin.time.Duration.Companion.seconds
  * (differs per phone). Stored as `Device.bleId` once the board is paired.
  * @property name The advertised name, if any.
  * @property broadcast The board's state, if it sends one.
+ * @property macAddress The board's MAC address as in `/json/info`, if it sends one. Anyone can send a false one: only
+ *   for display, a device is saved with the address the board reports once paired.
  */
-data class BleAdvertisement(val bleId: String, val name: String?, val rssi: Int, val broadcast: BleBroadcast? = null)
+data class BleAdvertisement(
+    val bleId: String,
+    val name: String?,
+    val rssi: Int,
+    val broadcast: BleBroadcast? = null,
+    val macAddress: String? = null,
+)
 
 /** Connection status of one board over BLE. */
 enum class BleStatus {

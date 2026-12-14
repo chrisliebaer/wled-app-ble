@@ -51,8 +51,8 @@ struct DeviceListViewSnapshotTests {
     /// Boards found over Bluetooth, not paired yet, between the connected and the offline devices.
     @Test func testDeviceListNearbyBoardsLightSnapshot() async throws {
         try await assertDeviceListSnapshot(style: .light, nearbyBoards: [
-            NearbyBleBoard(bleId: "9C:13:9E:BA:75:02", name: "WLED-Porch", rssi: -58, isPairing: false, missedScans: 0),
-            NearbyBleBoard(bleId: "9C:13:9E:BA:75:07", name: nil, rssi: -84, isPairing: false, missedScans: 0)
+            NearbyBleBoard(bleId: "9C:13:9E:BA:75:02", name: "Porch", rssi: -58, isPairing: false, missedScans: 0, isInList: true),
+            NearbyBleBoard(bleId: "9C:13:9E:BA:75:07", name: "WLED_BA7506", rssi: -84, isPairing: false, missedScans: 0, isInList: false)
         ])
     }
 

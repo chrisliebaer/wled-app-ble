@@ -34,11 +34,13 @@ class KableBleScanner : BleScanner {
             match { services = listOf(serviceUuid) }
         }
     }.advertisements.map {
+        val data = it.serviceData(serviceUuid)
         BleAdvertisement(
             bleId = it.identifier.toString(),
             name = it.name,
             rssi = it.rssi,
-            broadcast = BleBroadcast.parse(it.serviceData(serviceUuid), it.rssi),
+            broadcast = BleBroadcast.parse(data, it.rssi),
+            macAddress = BleBroadcast.parseMacAddress(data),
         )
     }
 }

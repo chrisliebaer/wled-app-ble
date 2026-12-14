@@ -51,13 +51,23 @@ fun DeviceWithState.toWidgetSnapshot(
 /**
  * Resolves the display name for a [Device] following the hierarchy:
  * 1. Custom name (if not blank)
- * 2. Original name (if not blank)
+ * 2. Original name (if not blank); for a device paired over BLE that still has WLED's default name: [bleBoardName]
  * 3. [defaultName]
  */
-fun resolveDeviceName(device: Device?, defaultName: String): String =
-    device?.customName?.trim()?.takeIf { it.isNotEmpty() }
-        ?: device?.originalName?.trim()?.takeIf { it.isNotEmpty() }
+fun resolveDeviceName(device: Device?, defaultName: String): String {
+    val originalName = device?.originalName?.trim()
+    return device?.customName?.trim()?.takeIf { it.isNotEmpty() }
+        ?: device?.takeIf { originalName == WLED_DEFAULT_NAME && !it.bleId.isNullOrEmpty() }
+            ?.let { bleBoardName(it.macAddress) }
+        ?: originalName?.takeIf { it.isNotEmpty() }
         ?: defaultName
+}
+
+private const val WLED_DEFAULT_NAME = "WLED"
+private const val MAC_DIGITS_IN_NAME = 6
+
+/** The name a board has over BLE, e.g. "WLED_A1B2C3". */
+fun bleBoardName(macAddress: String): String = "WLED_" + macAddress.takeLast(MAC_DIGITS_IN_NAME).uppercase()
 
 /**
  * Projects a [Device] and optional [State] into a [WidgetSnapshot].

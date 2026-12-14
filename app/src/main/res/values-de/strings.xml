@@ -58,6 +58,7 @@
     <string name="bluetooth_permission_denied">Bluetooth-Berechtigung verweigert. Schalte die Option erneut ein, um sie zu erteilen.</string>
     <string name="nearby_ble_devices">In der Nähe gefunden (Bluetooth)</string>
     <string name="ble_found_not_paired">Gefunden, nicht gekoppelt</string>
+    <string name="ble_found_in_list">In deiner Liste, zum Hinzufügen von Bluetooth antippen</string>
     <string name="ble_pairing">Wird gekoppelt…</string>
     <string name="ble_unnamed_board">WLED (Bluetooth)</string>
     <string name="ble_signal_strength">Bluetooth-Signal: <xliff:g example="-62" id="strength">%1$d</xliff:g> dBm</string>
