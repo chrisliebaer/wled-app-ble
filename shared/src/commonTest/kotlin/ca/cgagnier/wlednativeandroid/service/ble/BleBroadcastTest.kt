@@ -29,6 +29,12 @@ class BleBroadcastTest {
     }
 
     @Test
+    fun theBoardsWifiIsRead() {
+        assertEquals(true, BleBroadcast.parse(bytes(0x05, 200, 255, 160, 0), rssi = -60)?.hasWifi)
+        assertEquals(false, BleBroadcast.parse(bytes(0x03, 200, 255, 160, 0), rssi = -60)?.hasWifi)
+    }
+
+    @Test
     fun laterFirmwareMaySendMore() {
         assertEquals(listOf(1, 2, 3), BleBroadcast.parse(bytes(0x01, 200, 1, 2, 3, 4, 5), rssi = -60)?.color)
     }

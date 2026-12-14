@@ -130,7 +130,7 @@ internal class FakeDeviceConnection(val address: String) : DeviceConnection {
         return sendStateDeferred?.await() ?: sendStateResult
     }
 
-    override fun onBleSeenNearby(isBusy: Boolean) {
+    override fun onBleSeenNearby(isBusy: Boolean, hasWifi: Boolean?) {
         if (isBusy) bleSeenBusyCount++ else bleSeenNearbyCount++
     }
 

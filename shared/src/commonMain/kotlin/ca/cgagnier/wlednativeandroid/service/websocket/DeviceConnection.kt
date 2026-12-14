@@ -36,8 +36,12 @@ interface DeviceConnection {
      * A BLE scan saw the device's board advertising: it is in range (only a device paired over BLE uses it).
      *
      * @param isBusy Another phone is connected to the board, so this one can't.
+     * @param hasWifi Whether the board is connected to a network; null: unknown.
      */
-    fun onBleSeenNearby(isBusy: Boolean) = Unit
+    fun onBleSeenNearby(isBusy: Boolean, hasWifi: Boolean? = null) = Unit
+
+    /** Whether the device is reached another way meanwhile: attempts to connect needn't be as frequent. */
+    fun setReachedOtherwise(isReached: Boolean) = Unit
 
     /** Whether the device may be connected over BLE while Wi-Fi can't reach it; at first it may not. */
     fun setBleWanted(isWanted: Boolean) = Unit

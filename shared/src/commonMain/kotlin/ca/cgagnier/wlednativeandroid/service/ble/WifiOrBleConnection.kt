@@ -93,7 +93,7 @@ data class WifiOrBleConfig(
  * - With an address and a BLE id: Wi-Fi is tried; BLE connects as soon as a scan sees the board ([onBleSeenNearby]),
  *   or after [WifiOrBleConfig.wifiAttemptsBeforeBle] failed Wi-Fi attempts in a row. Wi-Fi keeps retrying meanwhile,
  *   and BLE is dropped as soon as Wi-Fi connects (the board only accepts one BLE connection, so it isn't held longer
- *   than needed).
+ *   than needed). What the board says about its own Wi-Fi decides when Wi-Fi is tried ([WifiRetries]).
  * - With [isBlePreferred]: Wi-Fi is held back while a scan sees the board or BLE is connected ([WifiFallback]). It is
  *   used when the board isn't seen, or BLE doesn't connect, for [WifiOrBleConfig.bleHeadStart], and right away when
  *   BLE can't be used (another phone is connected, or the board refuses). Once nothing needs BLE, seeing the board
@@ -146,6 +146,15 @@ class WifiOrBleConnection(
     private val wifiFallback =
         if (wifi != null && isBlePreferred) WifiFallback(wifi, this.scope, config.bleHeadStart) else null
 
+    /** Null if BLE is preferred: Wi-Fi is held back anyway then. */
+    private val wifiRetries = if (wifi != null && ble != null &&
+        !isBlePreferred
+    ) {
+        WifiRetries(wifi, this.scope)
+    } else {
+        null
+    }
+
     private val bleStatus = MutableStateFlow(WebsocketStatus.DISCONNECTED)
 
     override val status: StateFlow<WebsocketStatus> =
@@ -187,6 +196,7 @@ class WifiOrBleConnection(
     }
 
     override fun connect() {
+        wifiRetries?.setStarted(true)
         if (wifiFallback != null) wifiFallback.start() else wifi?.connect()
         if (isWifiUnreachable) startBle(isAskedFor = true)
     }
@@ -221,6 +231,7 @@ class WifiOrBleConnection(
             isBusy = null // No longer known: nothing scans meanwhile
             resumeOverBle = bleJob?.isActive == true // connected or connecting over BLE
         }
+        wifiRetries?.setStarted(false)
         if (wifiFallback != null) wifiFallback.stop() else wifi?.pause()
         stopBle()
     }
@@ -230,6 +241,7 @@ class WifiOrBleConnection(
             isPaused = false
             resumeOverBle.also { resumeOverBle = false }
         }
+        wifiRetries?.setStarted(true)
         // Wi-Fi is tried meanwhile: BLE is dropped again as soon as it connects
         if (wifiFallback != null) wifiFallback.start() else wifi?.resume()
         if (wifi == null || (overBle && wifiFallback == null)) startBle()
@@ -237,6 +249,7 @@ class WifiOrBleConnection(
 
     override fun destroy() {
         synchronized(lock) { isDestroyed = true }
+        wifiRetries?.setStarted(false)
         wifi?.destroy()
         stopBle()
         job.cancel()
@@ -260,9 +273,10 @@ class WifiOrBleConnection(
      * Started alongside Wi-Fi, which still wins unless BLE is preferred: a board out of range isn't tried (an attempt
      * takes ~30 s to fail).
      */
-    override fun onBleSeenNearby(isBusy: Boolean) {
+    override fun onBleSeenNearby(isBusy: Boolean, hasWifi: Boolean?) {
         val isConnected = if (wifiFallback == null) status.value else bleStatus.value
         if (isConnected == WebsocketStatus.CONNECTED) return
+        if (hasWifi != null) wifiRetries?.onBroadcast(hasWifi)
         val isBleEnough = synchronized(lock) {
             this.isBusy = isBusy
             !isBusy && !isBleWanted && !isBleRefused
@@ -354,7 +368,10 @@ class WifiOrBleConnection(
         val pushes = launch {
             connection.siMessages.collect { message ->
                 if (!ready.value) return@collect
-                decodeOrNull(message, DeviceStateInfo.serializer())?.let { _incomingStateInfo.emit(it) }
+                decodeOrNull(message, DeviceStateInfo.serializer())?.let {
+                    wifiRetries?.onInfo(it.info.ipAddress)
+                    _incomingStateInfo.emit(it)
+                }
             }
         }
         val stateInfo = connection.request(STATE_INFO_REQUEST)?.let { decodeOrNull(it, DeviceStateInfo.serializer()) }
@@ -368,6 +385,8 @@ class WifiOrBleConnection(
         _link.value = ConnectionLink(transport = DeviceTransport.BLE, bleRssi = connection.rssi())
         bleStatus.value = WebsocketStatus.CONNECTED
         wifiFallback?.holdBack()
+        wifiRetries?.onBleConnected()
+        wifiRetries?.onInfo(stateInfo.info.ipAddress)
         _incomingStateInfo.emit(stateInfo)
         ready.value = true
         val signal = launch {
@@ -376,7 +395,11 @@ class WifiOrBleConnection(
                 connection.rssi()?.let { rssi -> _link.update { it.copy(bleRssi = rssi) } }
             }
         }
-        connection.status.first { it != BleStatus.CONNECTED }
+        try {
+            connection.status.first { it != BleStatus.CONNECTED }
+        } finally {
+            wifiRetries?.onBleDisconnected()
+        }
         logger.i { "BLE link to ${connection.bleId} lost" }
         signal.cancel()
         pushes.cancel()

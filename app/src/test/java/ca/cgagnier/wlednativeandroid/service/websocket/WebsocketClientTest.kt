@@ -449,6 +449,42 @@ class WebsocketClientTest {
         client.destroy()
     }
 
+    /** Attempts in an hour once the wait has reached its maximum. */
+    private fun TestScope.attemptsPerHour(isReachedOtherwise: Boolean): Int {
+        val localScope = TestScope(StandardTestDispatcher(testScheduler))
+        val attempts = AtomicInteger(0)
+        val client = WebsocketClient(
+            device = device,
+            httpClient = httpClient,
+            json = json,
+            coroutineDispatcher = StandardTestDispatcher(testScheduler),
+            coroutineScope = localScope,
+            sessionOpener = { _, _ ->
+                attempts.incrementAndGet()
+                throw IOException("unreachable")
+            },
+        )
+        client.setReachedOtherwise(isReachedOtherwise)
+        client.connect()
+        localScope.advanceTimeBy(3_600_000L)
+        attempts.set(0)
+        localScope.advanceTimeBy(3_600_000L)
+        client.destroy()
+        return attempts.get()
+    }
+
+    @Test
+    fun `a device reached another way is tried every 5 minutes at most`() = runTest {
+        // Waits of 225 to 300 s
+        assertTrue(attemptsPerHour(isReachedOtherwise = true) in 11..17)
+    }
+
+    @Test
+    fun `a device that isn't reached is tried about every minute`() = runTest {
+        // Waits of 45 to 60 s
+        assertTrue(attemptsPerHour(isReachedOtherwise = false) in 59..81)
+    }
+
     @Test
     fun `destroy shuts down client cleanly`() {
         val client = WebsocketClient(device, httpClient, json)

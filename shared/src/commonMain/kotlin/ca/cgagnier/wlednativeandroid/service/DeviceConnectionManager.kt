@@ -642,7 +642,7 @@ class DeviceConnectionManager(
         val connection = session.connection
         if (!isWaitingForBle(connection.status.value, connection.link.value, session.preference)) return
         val isBusy = broadcast != null && broadcasts.onSeen(mac, broadcast, connection.isConnectingOverBle)
-        connection.onBleSeenNearby(isBusy)
+        connection.onBleSeenNearby(isBusy, broadcast?.hasWifi)
     }
 
     /**

@@ -125,6 +125,9 @@ class WebsocketClient(
     private var isDestroyed = false
 
     @Volatile
+    private var maxBackoffMs = MAX_BACKOFF_MS
+
+    @Volatile
     private var connectionJob: Job? = null
 
     @Volatile
@@ -211,6 +214,10 @@ class WebsocketClient(
         connect()
     }
 
+    override fun setReachedOtherwise(isReached: Boolean) {
+        maxBackoffMs = if (isReached) MAX_BACKOFF_REACHED_MS else MAX_BACKOFF_MS
+    }
+
     fun updateDevice(newDevice: Device) {
         this.device = newDevice
     }
@@ -240,7 +247,7 @@ class WebsocketClient(
             }
 
             if (coroutineContext.isActive && canConnect()) {
-                val backoffMs = calculateBackoffWithJitter(retryCount, random = random)
+                val backoffMs = calculateBackoffWithJitter(retryCount, maxDelayMs = maxBackoffMs, random = random)
                 logger.d { "Reconnecting to ${device.address} in ${backoffMs}ms (retry $retryCount)" }
                 retryCount++
                 try {
@@ -446,6 +453,9 @@ class WebsocketClient(
         private val PROTOCOL_REGEX = Regex("^(https?|wss?)://", RegexOption.IGNORE_CASE)
         const val BASE_BACKOFF_MS = 2000L
         const val MAX_BACKOFF_MS = 60000L
+
+        /** While the device is reached another way ([setReachedOtherwise]). */
+        const val MAX_BACKOFF_REACHED_MS = 300_000L
         const val CLOSE_TIMEOUT_MS = 1000L
         const val AWAIT_CONNECT_TIMEOUT_MS = 2000L
         const val MAX_LOG_PAYLOAD_LENGTH = 256

@@ -24,6 +24,7 @@ import kotlin.time.Duration.Companion.seconds
  * @property brightness When the light is off: the brightness it had before.
  * @property color Red, green and blue of the main segment's first color.
  * @property rssi Signal strength in dBm.
+ * @property hasWifi The board is connected to a network, not necessarily the one this phone is on.
  */
 data class BleBroadcast(
     val isOn: Boolean,
@@ -31,6 +32,7 @@ data class BleBroadcast(
     val brightness: Int,
     val color: List<Int>,
     val rssi: Int,
+    val hasWifi: Boolean = false,
 ) {
     val state: State
         get() = State(isOn = isOn, brightness = brightness, segment = listOf(Segment(colors = listOf(color))))
@@ -42,6 +44,7 @@ data class BleBroadcast(
         const val UNKNOWN_RSSI = -100
         private const val FLAG_ON = 0x01
         private const val FLAG_BUSY = 0x02
+        private const val FLAG_WIFI = 0x04
         private const val COLOR_START = 2
         private const val LENGTH = 5
         private const val MAC_LENGTH = 6
@@ -65,6 +68,7 @@ data class BleBroadcast(
                 brightness = bytes[1],
                 color = bytes.subList(COLOR_START, LENGTH),
                 rssi = rssi,
+                hasWifi = bytes[0] and FLAG_WIFI != 0,
             )
         }
 
