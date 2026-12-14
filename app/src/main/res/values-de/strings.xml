@@ -246,6 +246,10 @@
     <string name="sound_sync_beta_notice">Diese Funktion befindet sich derzeit in der Beta-Phase und kann sich in zukünftigen Updates ändern.</string>
     <string name="ignore_validation_warning">Das Überspringen der Firmware-Prüfung kann dazu führen, dass dein Gerät über WLAN nicht mehr erreichbar ist, wenn diese Datei nicht zu deiner Hardware passt.</string>
     <string name="install_anyway">Trotzdem installieren</string>
+    <string name="installing_update_over_bluetooth">Installation über Bluetooth: %1$d%%</string>
+    <string name="update_loses_bluetooth">Diese Firmware unterstützt kein Bluetooth</string>
+    <string name="update_loses_bluetooth_details">Nach der Installation ist dieses Gerät nicht mehr über Bluetooth erreichbar, nur noch über WLAN oder USB.</string>
+    <string name="update_connection_notice">Firmware-Updates ignorieren die Bluetooth-Einstellung: Sie verwenden WLAN und nur dann Bluetooth, wenn das Gerät über WLAN nicht erreichbar ist.</string>
 
     <!-- Firmware Browser -->
     <string name="browse_versions">Andere Versionen &amp; Quellen</string>

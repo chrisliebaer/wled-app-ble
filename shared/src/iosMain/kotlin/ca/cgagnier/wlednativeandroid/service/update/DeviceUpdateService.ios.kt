@@ -42,6 +42,7 @@ fun DeviceUpdateService.Companion.create(
     githubApi: GithubApi,
     selectedAsset: Asset? = null,
     cacheDirPath: String? = null,
+    bleSender: BleFirmwareSender? = null,
 ): DeviceUpdateService = DeviceUpdateService(
     device = DeviceWithState(device = device, stateInfo = stateInfo),
     versionWithAssets = versionWithAssets,
@@ -49,4 +50,5 @@ fun DeviceUpdateService.Companion.create(
     deviceApiFactory = deviceApiFactory,
     githubApi = githubApi,
     selectedAsset = selectedAsset,
+    bleSender = bleSender,
 )

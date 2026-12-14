@@ -246,6 +246,10 @@
     <string name="sound_sync_beta_notice">Cette fonctionnalité est actuellement en bêta et peut évoluer dans les prochaines mises à jour.</string>
     <string name="ignore_validation_warning">Ignorer la validation du micrologiciel peut rendre votre appareil inaccessible par Wi-Fi si ce fichier ne correspond pas à votre matériel.</string>
     <string name="install_anyway">Installer quand même</string>
+    <string name="installing_update_over_bluetooth">Installation par Bluetooth : %1$d %%</string>
+    <string name="update_loses_bluetooth">Ce micrologiciel ne prend pas en charge le Bluetooth</string>
+    <string name="update_loses_bluetooth_details">Après l\'installation, cet appareil ne sera plus joignable par Bluetooth, seulement par Wi-Fi ou USB.</string>
+    <string name="update_connection_notice">Les mises à jour du micrologiciel ignorent le réglage Bluetooth : elles utilisent le Wi-Fi, et le Bluetooth seulement si l\'appareil n\'est pas joignable par Wi-Fi.</string>
 
     <!-- Firmware Browser -->
     <string name="browse_versions">Autres versions et sources</string>

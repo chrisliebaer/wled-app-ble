@@ -12,10 +12,12 @@ import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.model.wledapi.Wifi
 import ca.cgagnier.wlednativeandroid.repository.RepositoryDao
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
+import ca.cgagnier.wlednativeandroid.service.api.ApiResponse
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.service.api.github.GithubApi
 import ca.cgagnier.wlednativeandroid.service.api.github.KtorGithubApiEndpoints
 import ca.cgagnier.wlednativeandroid.service.api.installDeviceHttpClientDefaults
+import ca.cgagnier.wlednativeandroid.service.update.BleFirmwareSender
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -64,6 +66,7 @@ class UpdateInstallingViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private val deviceConnectionManager: DeviceConnectionManager = mockk(relaxed = true)
     private val repositoryDao: RepositoryDao = mockk(relaxed = true)
+    private var bleFirmwareSender: BleFirmwareSender? = null
 
     private val expectedBinary = ByteArray(1024) { (it % 256).toByte() }
     private val sampleDevice = DeviceWithState(
@@ -181,6 +184,7 @@ class UpdateInstallingViewModelTest {
             deviceApiFactory = DeviceApiFactory(httpClient),
             githubApi = GithubApi(KtorGithubApiEndpoints(httpClient, ioDispatcher = testDispatcher)),
             deviceConnectionManager = deviceConnectionManager,
+            bleFirmwareSender = bleFirmwareSender,
             ioDispatcher = testDispatcher,
         )
     }
@@ -292,6 +296,38 @@ class UpdateInstallingViewModelTest {
         assertEquals(2, capturedBodies.size)
         assertFalse("name=\"skipValidation\"" in capturedBodies[0])
         assertTrue("name=\"skipValidation\"" in capturedBodies[1])
+    }
+
+    @Test
+    fun `asks before a paired board loses Bluetooth, then shows the progress over Bluetooth`() = runTest(
+        testDispatcher,
+    ) {
+        writeCachedBinary() // Without Bluetooth support
+        val boardAnswers = CompletableDeferred<Unit>()
+        val bleSender = mockk<BleFirmwareSender> {
+            coEvery { isUsableFor(any()) } returns true
+            coEvery { send(any(), any(), any(), any()) } coAnswers {
+                arg<(Int) -> Unit>(3)(42)
+                boardAnswers.await()
+                ApiResponse(code = 200, body = "Success")
+            }
+        }
+        bleFirmwareSender = bleSender
+        val viewModel = createViewModel() // "/json/info" fails: not on Wi-Fi
+
+        viewModel.startUpdate(sampleDevice, sampleVersion, tempDir)
+        advanceUntilIdle()
+        assertEquals(UpdateInstallingStep.LosesBluetooth, viewModel.state.value.step)
+        assertTrue(viewModel.state.value.canDismiss)
+        coVerify(exactly = 0) { bleSender.send(any(), any(), any(), any()) }
+
+        viewModel.installWithoutBluetooth()
+        advanceUntilIdle()
+        assertEquals(UpdateInstallingStep.Installing(progress = 42), viewModel.state.value.step)
+
+        boardAnswers.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(UpdateInstallingStep.Done, viewModel.state.value.step)
     }
 
     @Test

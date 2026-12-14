@@ -11,6 +11,7 @@ import ca.cgagnier.wlednativeandroid.service.api.ApiResponse
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.service.api.DownloadState
 import ca.cgagnier.wlednativeandroid.service.api.github.GithubApi
+import ca.cgagnier.wlednativeandroid.service.update.BleFirmwareSender
 import ca.cgagnier.wlednativeandroid.service.update.DeviceUpdateService
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 import kotlinx.coroutines.CancellationException
@@ -36,6 +37,7 @@ class UpdateInstallingViewModel(
     private val deviceApiFactory: DeviceApiFactory,
     private val githubApi: GithubApi,
     private val deviceConnectionManager: DeviceConnectionManager,
+    private val bleFirmwareSender: BleFirmwareSender? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     private val stateLock = Any()
@@ -44,6 +46,7 @@ class UpdateInstallingViewModel(
     private var updateJob: Job? = null
     private var activeAttemptId = 0L
     private var activeUpdateService: DeviceUpdateService? = null
+    private var mayLoseBluetooth = false
 
     private var _state = MutableStateFlow(UpdateInstallingState())
     val state = _state.asStateFlow()
@@ -66,6 +69,7 @@ class UpdateInstallingViewModel(
             activeAttemptId++
             updateStarted = false
             activeUpdateService = null
+            mayLoseBluetooth = false
             _state.value = UpdateInstallingState()
             val job = updateJob
             updateJob = null
@@ -100,6 +104,7 @@ class UpdateInstallingViewModel(
                 githubApi = githubApi,
                 ioDispatcher = ioDispatcher,
                 selectedAsset = selectedAsset,
+                bleSender = bleFirmwareSender,
             )
             if (!updateService.couldDetermineAsset()) {
                 activeUpdateService = null
@@ -119,13 +124,19 @@ class UpdateInstallingViewModel(
         }
     }
 
-    fun retryWithoutValidation() {
+    /** The user's answer to [UpdateInstallingStep.LosesBluetooth]. */
+    fun installWithoutBluetooth() = installAgain(skipValidation = false) { step ->
+        (step is UpdateInstallingStep.LosesBluetooth).also { if (it) mayLoseBluetooth = true }
+    }
+
+    fun retryWithoutValidation() = installAgain(skipValidation = true) { step ->
+        step is UpdateInstallingStep.Error && step.canRetryWithoutValidation
+    }
+
+    private fun installAgain(skipValidation: Boolean, isAllowed: (UpdateInstallingStep) -> Boolean) {
         val previousJob = synchronized(stateLock) {
-            val step = state.value.step as? UpdateInstallingStep.Error ?: return
             val updateService = activeUpdateService ?: return
-            if (!step.canRetryWithoutValidation) {
-                return
-            }
+            if (!isAllowed(state.value.step)) return
             val attemptId = ++activeAttemptId
             _state.value = UpdateInstallingState(
                 canDismiss = true,
@@ -133,7 +144,7 @@ class UpdateInstallingViewModel(
                 assetName = updateService.getAssetName(),
             )
             val oldJob = updateJob
-            updateJob = downloadAsset(updateService, attemptId, skipValidation = true)
+            updateJob = downloadAsset(updateService, attemptId, skipValidation)
             oldJob
         }
         previousJob?.cancel()
@@ -208,17 +219,27 @@ class UpdateInstallingViewModel(
         attemptId: Long,
         skipValidation: Boolean = false,
     ) {
-        Log.d(TAG, "Uploading binary '${updateService.getAssetName()}' to device")
-        updateActiveState(attemptId) { previousState ->
-            previousState.copy(
-                canDismiss = false,
-                step = UpdateInstallingStep.Installing,
-                assetName = updateService.getAssetName(),
-            )
-        }
         try {
+            if (!mayLoseBluetooth && updateService.wouldLoseBle()) {
+                updateActiveState(attemptId) { previousState ->
+                    previousState.copy(
+                        canDismiss = true,
+                        step = UpdateInstallingStep.LosesBluetooth,
+                        assetName = updateService.getAssetName(),
+                    )
+                }
+                return
+            }
+            Log.d(TAG, "Uploading binary '${updateService.getAssetName()}' to device")
+            updateActiveState(attemptId) { previousState ->
+                previousState.copy(
+                    canDismiss = false,
+                    step = UpdateInstallingStep.Installing(),
+                    assetName = updateService.getAssetName(),
+                )
+            }
             onSoftwareUpdateResponse(
-                response = updateService.installUpdate(skipValidation = skipValidation),
+                response = updateService.installUpdate(skipValidation) { onBleProgress(it, attemptId) },
                 attemptId = attemptId,
                 updateService = updateService,
                 skipValidation = skipValidation,
@@ -229,6 +250,11 @@ class UpdateInstallingViewModel(
             // Catch transport and I/O failures so they can be surfaced in the UI
             onSoftwareUpdateError(e, attemptId)
         }
+    }
+
+    private fun onBleProgress(percent: Int, attemptId: Long) = synchronized(stateLock) {
+        if (attemptId != activeAttemptId) return@synchronized
+        _state.update { it.copy(step = UpdateInstallingStep.Installing(percent)) }
     }
 
     private suspend fun onSoftwareUpdateResponse(

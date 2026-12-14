@@ -191,6 +191,7 @@ val appModule: Module = module {
             deviceApiFactory = get(),
             githubApi = get(),
             deviceConnectionManager = get(),
+            bleFirmwareSender = get(),
             ioDispatcher = get(IO_DISPATCHER),
         )
     }

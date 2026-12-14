@@ -4,10 +4,16 @@ import Shared
 private typealias State = SwiftUI.State
 
 struct DeviceUpdateInstalling: View {
+    /// What the user has agreed to; a change starts the update again.
+    private struct Attempt: Hashable {
+        var skipValidation = false
+        var mayLoseBluetooth = false
+    }
+
     @Environment(\.dismiss) private var dismiss
 
     @State private var viewModel = DeviceUpdateInstallingViewModel()
-    @State private var retryWithoutValidation = false
+    @State private var attempt = Attempt()
     var device: DeviceWithState
     let version: VersionWithAssets
     var selectedAsset: Asset?
@@ -34,11 +40,16 @@ struct DeviceUpdateInstalling: View {
                         versionName: versionName,
                         progress: progress
                     )
-                case .installing(let versionName):
+                case .installing(let versionName, let progress):
                     UpdateProgressStatusView(
-                        statusString: String(localized: "Installing Update"),
-                        versionName: versionName
+                        statusString: progress == nil
+                            ? String(localized: "Installing Update")
+                            : String(localized: "Installing over Bluetooth"),
+                        versionName: versionName,
+                        progress: progress
                     )
+                case .losesBluetooth(let versionName):
+                    LosesBluetoothView(versionName: versionName)
                 case .completed:
                     SuccessView()
                 case .failed(let versionName, let error, let canRetryWithoutValidation):
@@ -56,12 +67,13 @@ struct DeviceUpdateInstalling: View {
             .padding()
             .adaptiveFloatingDialogBackground()
             .padding(.horizontal)
-            .task(id: retryWithoutValidation) {
+            .task(id: attempt) {
                 await viewModel.startUpdateProcess(
                     device: device,
                     version: version,
                     selectedAsset: selectedAsset,
-                    skipValidation: retryWithoutValidation,
+                    skipValidation: attempt.skipValidation,
+                    mayLoseBluetooth: attempt.mayLoseBluetooth,
                     database: database
                 )
             }
@@ -71,18 +83,9 @@ struct DeviceUpdateInstalling: View {
     @ViewBuilder
     private var actionButtons: some View {
         if case .failed(_, _, let canRetry) = viewModel.status, canRetry {
-            HStack(spacing: 16) {
-                Button("Cancel") {
-                    dismiss()
-                }
-                .buttonStyle(.bordered)
-
-                Button("Install Anyway") {
-                    retryWithoutValidation = true
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
-            }
+            installAnywayButtons { attempt.skipValidation = true }
+        } else if case .losesBluetooth = viewModel.status {
+            installAnywayButtons { attempt.mayLoseBluetooth = true }
         } else {
             Button {
                 if viewModel.status == .completed {
@@ -94,6 +97,19 @@ struct DeviceUpdateInstalling: View {
             }
             .buttonStyle(.bordered)
             .disabled(!canDismiss)
+        }
+    }
+
+    private func installAnywayButtons(onInstall: @escaping () -> Void) -> some View {
+        HStack(spacing: 16) {
+            Button("Cancel") {
+                dismiss()
+            }
+            .buttonStyle(.bordered)
+
+            Button("Install Anyway", action: onInstall)
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
         }
     }
 
@@ -169,6 +185,32 @@ struct SuccessView: View {
         Text("Update Completed!")
             .font(.title3)
             .bold()
+    }
+}
+
+// MARK: - Loses Bluetooth view
+
+struct LosesBluetoothView: View {
+    let versionName: String
+
+    var body: some View {
+        Image(systemName: "exclamationmark.triangle.fill")
+            .resizable()
+            .foregroundStyle(.orange)
+            .frame(width: 32.0, height: 32.0)
+            .padding(.bottom, 5)
+
+        Text("This firmware has no Bluetooth support")
+            .font(.title3)
+            .bold()
+            .multilineTextAlignment(.center)
+
+        Text(versionName)
+            .font(.callout)
+
+        Text("You can't reach this device over Bluetooth any more after installing it, only over Wi-Fi or USB.")
+            .multilineTextAlignment(.center)
+            .padding()
     }
 }
 

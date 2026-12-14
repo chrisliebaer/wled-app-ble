@@ -29,6 +29,9 @@ final class DeviceWithState: Identifiable {
     /// What the board sends to all phones nearby, while it isn't connected but in range.
     var broadcast: BleBroadcast?
 
+    /// Whether the device is reached over Wi-Fi or Bluetooth first, or over Bluetooth only.
+    var connectionPreference: ConnectionPreference = .preferWifi
+
     nonisolated let id: String
 
     init(initialDevice: Device) {

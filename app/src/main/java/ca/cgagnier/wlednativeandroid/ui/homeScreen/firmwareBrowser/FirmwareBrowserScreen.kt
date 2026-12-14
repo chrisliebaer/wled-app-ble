@@ -28,7 +28,6 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.LoadingIndicator
@@ -62,7 +61,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +73,7 @@ import ca.cgagnier.wlednativeandroid.model.Branch
 import ca.cgagnier.wlednativeandroid.model.Repository
 import ca.cgagnier.wlednativeandroid.model.VersionWithAssets
 import ca.cgagnier.wlednativeandroid.ui.components.SelectableDropdownMenuItem
+import ca.cgagnier.wlednativeandroid.ui.components.WarningBanner
 import ca.cgagnier.wlednativeandroid.ui.components.deviceName
 import ca.cgagnier.wlednativeandroid.ui.homeScreen.update.UpdateDetailsContent
 import ca.cgagnier.wlednativeandroid.ui.homeScreen.update.UpdateDetailsMode
@@ -106,6 +105,8 @@ fun FirmwareBrowserScreen(
     val isTwoPane =
         navigator.scaffoldValue[ListDetailPaneScaffoldRole.List] == PaneAdaptedValue.Expanded &&
             navigator.scaffoldValue[ListDetailPaneScaffoldRole.Detail] == PaneAdaptedValue.Expanded
+
+    LaunchedEffect(viewModel) { viewModel.keepBleConnected() }
 
     LaunchedEffect(isTwoPane, uiState.selectedVersion, uiState.versions) {
         if (uiState.selectedVersion == null) {
@@ -176,7 +177,10 @@ private fun FirmwareBrowserListPane(
             onSelect = viewModel::selectRepository,
         )
         if (selectedRepo != null && installedRepoId != null && selectedRepo.id != installedRepoId) {
-            SourceSwitchWarningBanner(selectedRepo.name)
+            WarningBanner(
+                text = stringResource(R.string.switching_source_warning, selectedRepo.name),
+                modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp),
+            )
         }
         BranchTabs(uiState.selectedBranch, viewModel::selectBranch)
         VersionListSection(
@@ -419,34 +423,6 @@ private fun repositoryStatusSubtitle(repository: Repository, isInstalled: Boolea
     if (isInstalled) add(stringResource(R.string.installed_badge))
     add(repository.ownerAndRepo)
 }.joinToString(" • ")
-
-@Composable
-private fun SourceSwitchWarningBanner(sourceName: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-    ) {
-        ListItem(
-            colors = ListItemDefaults.colors(
-                containerColor = Color.Transparent,
-                leadingContentColor = MaterialTheme.colorScheme.onErrorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-            ),
-            leadingContent = {
-                Icon(
-                    painterResource(R.drawable.baseline_warning_24),
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-        ) {
-            Text(
-                text = stringResource(R.string.switching_source_warning, sourceName),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-    }
-}
 
 @Composable
 private fun BranchTabs(selectedBranch: Branch, onSelectBranch: (Branch) -> Unit) {

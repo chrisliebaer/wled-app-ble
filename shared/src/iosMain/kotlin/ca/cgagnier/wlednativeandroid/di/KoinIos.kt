@@ -33,6 +33,7 @@ import ca.cgagnier.wlednativeandroid.service.ble.BluetoothPlatformState
 import ca.cgagnier.wlednativeandroid.service.ble.IosBluetoothPlatformState
 import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncDeviceConfigService
+import ca.cgagnier.wlednativeandroid.service.update.BleFirmwareSender
 import ca.cgagnier.wlednativeandroid.service.update.DeviceUpdateManager
 import ca.cgagnier.wlednativeandroid.service.update.ReleaseService
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnectionFactory
@@ -98,6 +99,7 @@ class KoinContainer private constructor(
     val deviceApiFactory: DeviceApiFactory get() = koin.get()
     val soundSyncDeviceConfigService: SoundSyncDeviceConfigService get() = koin.get()
     val nearbyBleBoards: NearbyBleBoards get() = koin.get()
+    val bleFirmwareSender: BleFirmwareSender get() = koin.get()
 
     /** The page of [device], while it is reached over BLE. */
     fun bleDevicePage(device: Device): BleDevicePage =

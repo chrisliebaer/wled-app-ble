@@ -1,5 +1,6 @@
 package ca.cgagnier.wlednativeandroid.di
 
+import android.app.NotificationManager
 import android.content.Context
 import android.net.ConnectivityManager
 import androidx.lifecycle.Lifecycle
@@ -56,6 +57,8 @@ class KoinModuleTest : KoinTest {
         every { mockContext.filesDir } returns tempDir
         every { mockContext.applicationContext } returns mockContext
         every { mockContext.getSystemService(ConnectivityManager::class.java) } returns mockk(relaxed = true)
+        every { mockContext.getSystemService(Context.NOTIFICATION_SERVICE) } returns
+            mockk<NotificationManager>(relaxed = true)
 
         startKoin {
             androidContext(mockContext)

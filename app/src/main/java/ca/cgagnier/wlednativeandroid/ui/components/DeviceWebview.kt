@@ -320,7 +320,7 @@ private fun WebView.failedUrlOr(pageUrl: String): String = url?.takeUnless { it 
 
 /** Asks for the permission to show the notifications of a firmware update, when the first one starts. */
 @Composable
-private fun AskForUpdateNotifications(update: BleFirmwareUpdate) {
+internal fun AskForUpdateNotifications(update: BleFirmwareUpdate) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     val progress by update.progress.collectAsState()

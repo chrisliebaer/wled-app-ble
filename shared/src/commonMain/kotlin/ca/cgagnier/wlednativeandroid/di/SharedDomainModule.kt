@@ -14,6 +14,7 @@ import ca.cgagnier.wlednativeandroid.service.ble.PairedBleBoardStore
 import ca.cgagnier.wlednativeandroid.service.ble.bleHttpClient
 import ca.cgagnier.wlednativeandroid.service.ble.isMissingBleDevice
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncDeviceConfigService
+import ca.cgagnier.wlednativeandroid.service.update.BleFirmwareSender
 import ca.cgagnier.wlednativeandroid.service.update.DeviceUpdateManager
 import ca.cgagnier.wlednativeandroid.service.update.ReleaseService
 import ca.cgagnier.wlednativeandroid.service.update.UpdateTagResolver
@@ -82,5 +83,13 @@ internal val sharedDomainModule: Module
             }
         } onClose {
             it?.close()
+        }
+        single {
+            val preferences = get<UserPreferencesRepository>()
+            BleFirmwareSender(
+                client = get(BLE_HTTP_CLIENT),
+                update = get(),
+                isBleEnabled = { preferences.bluetoothEnabled.first() },
+            )
         }
     }

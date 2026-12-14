@@ -45,6 +45,9 @@ final class DevicePartitionCache {
                 if existing.broadcast != shared.broadcast {
                     existing.broadcast = shared.broadcast
                 }
+                if existing.connectionPreference != shared.connectionPreference {
+                    existing.connectionPreference = shared.connectionPreference
+                }
                 wrapper = existing
             } else {
                 let newDevice = DeviceWithState(initialDevice: shared.device)
@@ -53,6 +56,7 @@ final class DevicePartitionCache {
                 newDevice.availableUpdateVersion = shared.updateVersionTag
                 newDevice.link = shared.link
                 newDevice.broadcast = shared.broadcast
+                newDevice.connectionPreference = shared.connectionPreference
                 deviceMap[mac] = newDevice
                 wrapper = newDevice
             }

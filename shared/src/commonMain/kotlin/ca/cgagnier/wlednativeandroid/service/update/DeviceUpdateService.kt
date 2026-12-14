@@ -10,6 +10,7 @@ import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.service.api.DownloadState
 import ca.cgagnier.wlednativeandroid.service.api.github.GithubApi
 import ca.cgagnier.wlednativeandroid.service.api.updateDevice
+import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 import co.touchlab.kermit.Logger
 import io.github.z4kn4fein.semver.toVersion
@@ -21,6 +22,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
+import okio.ByteString.Companion.encodeUtf8
 import okio.FileSystem
 import okio.Path
 import ca.cgagnier.wlednativeandroid.shared.fileSystem as defaultFileSystem
@@ -28,6 +31,7 @@ import ca.cgagnier.wlednativeandroid.shared.fileSystem as defaultFileSystem
 private const val TAG = "DeviceUpdateService"
 private val logger = Logger.withTag(TAG)
 private const val UPDATE_TIMEOUT_SECONDS = 180L
+private const val WIFI_CHECK_TIMEOUT_SECONDS = 5L
 
 /**
  * The minimum target version from which [RELEASE_NAME_OVERRIDES] are applied.
@@ -53,6 +57,9 @@ private val RELEASE_NAME_OVERRIDES = mapOf(
     "ESP32_V4" to "ESP32",
 )
 
+/**
+ * @param bleSender Sends the update over BLE when the board can't be reached over Wi-Fi; null when that isn't possible.
+ */
 // Injectable FileSystem, CoroutineDispatcher, and selectedAsset support testing and cross-fork OTA
 @Suppress("LongParameterList")
 class DeviceUpdateService(
@@ -64,6 +71,7 @@ class DeviceUpdateService(
     private val fs: FileSystem = defaultFileSystem,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     selectedAsset: Asset? = null,
+    private val bleSender: BleFirmwareSender? = null,
 ) {
     private val assetResolution: AssetResolution = if (selectedAsset != null) {
         AssetResolution(matchedAsset = selectedAsset, expectedAssetName = selectedAsset.name)
@@ -115,15 +123,45 @@ class DeviceUpdateService(
             asset.name
     }
 
+    /** Whether a board paired over BLE would lose BLE: the downloaded firmware has no support for it. */
     @Throws(Exception::class)
-    suspend fun installUpdate(skipValidation: Boolean = false): ApiResponse<String> {
+    suspend fun wouldLoseBle(): Boolean {
+        if (bleSender?.isUsableFor(device.device) != true) return false
+        val bleMarker = BleProtocol.SERVICE_UUID.encodeUtf8()
+        return withContext(ioDispatcher) { fs.read(getPathForAsset()) { indexOf(bleMarker) } } == -1L
+    }
+
+    /**
+     * Uses Wi-Fi whenever the board answers there, whatever the user prefers otherwise: it's faster.
+     *
+     * @param onBleProgress Gets the percentage sent, only when the update goes over BLE.
+     */
+    @Throws(Exception::class)
+    suspend fun installUpdate(skipValidation: Boolean = false, onBleProgress: (Int) -> Unit = {}): ApiResponse<String> {
         logger.d {
             "Installing software update: ${device.device.macAddress} (skipValidation=$skipValidation)"
+        }
+        if (bleSender?.isUsableFor(device.device) == true && !answersOverWifi()) {
+            val firmware = withContext(ioDispatcher) { fs.read(getPathForAsset()) { readByteArray() } }
+            return bleSender.send(device.device, firmware, skipValidation, onBleProgress)
         }
         // Longer TTL because updates can take a bit of time to fully install
         return deviceApiFactory
             .create(device.device, UPDATE_TIMEOUT_SECONDS)
             .updateDevice(getPathForAsset(), fs, ioDispatcher, skipValidation)
+    }
+
+    /** Checks the MAC address too: another device may have got the board's address. */
+    @Suppress("TooGenericExceptionCaught") // Unreachable, or something else answers: not over Wi-Fi
+    private suspend fun answersOverWifi(): Boolean = try {
+        device.device.address.isNotEmpty() &&
+            deviceApiFactory.create(device.device, WIFI_CHECK_TIMEOUT_SECONDS).getInfo().body?.macAddress
+                .equals(device.device.macAddress, ignoreCase = true)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logger.d { "${device.device.macAddress} doesn't answer over Wi-Fi: $e" }
+        false
     }
 
     private data class AssetResolution(val matchedAsset: Asset?, val expectedAssetName: String)

@@ -43,11 +43,13 @@ import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Asset
 import ca.cgagnier.wlednativeandroid.model.VersionWithAssets
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
+import ca.cgagnier.wlednativeandroid.ui.components.AskForUpdateNotifications
 import ca.cgagnier.wlednativeandroid.ui.components.blurredDialogProperties
 import ca.cgagnier.wlednativeandroid.ui.components.deviceName
 import ca.cgagnier.wlednativeandroid.ui.preview.getPreviewDevice
 import ca.cgagnier.wlednativeandroid.ui.theme.WLEDNativeTheme
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 @Composable
 fun UpdateInstallingDialog(
@@ -60,6 +62,7 @@ fun UpdateInstallingDialog(
     ),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    AskForUpdateNotifications(koinInject())
     val context = LocalContext.current
     val activity = LocalActivity.current
 
@@ -91,7 +94,11 @@ fun UpdateInstallingDialog(
         onToggleErrorMessage = {
             viewModel.toggleErrorMessage()
         },
-        onRetryWithoutValidation = viewModel::retryWithoutValidation,
+        onInstallAnyway = if (state.step is UpdateInstallingStep.LosesBluetooth) {
+            viewModel::installWithoutBluetooth
+        } else {
+            viewModel::retryWithoutValidation
+        },
     )
 }
 
@@ -101,10 +108,11 @@ fun UpdateInstallingDialog(
     device: DeviceWithState,
     onDismiss: () -> Unit,
     onToggleErrorMessage: () -> Unit,
-    onRetryWithoutValidation: () -> Unit = {},
+    onInstallAnyway: () -> Unit = {},
 ) {
     val errorStep = state.step as? UpdateInstallingStep.Error
-    val canRetryWithoutValidation = errorStep?.canRetryWithoutValidation == true
+    val canInstallAnyway = errorStep?.canRetryWithoutValidation == true ||
+        state.step is UpdateInstallingStep.LosesBluetooth
 
     AlertDialog(
         properties = blurredDialogProperties(
@@ -131,13 +139,13 @@ fun UpdateInstallingDialog(
             UpdateInstallingConfirmButton(
                 state = state,
                 errorStep = errorStep,
-                canRetryWithoutValidation = canRetryWithoutValidation,
-                onRetryWithoutValidation = onRetryWithoutValidation,
+                canInstallAnyway = canInstallAnyway,
+                onInstallAnyway = onInstallAnyway,
                 onDismiss = onDismiss,
             )
         },
         dismissButton = {
-            if (canRetryWithoutValidation) {
+            if (canInstallAnyway) {
                 TextButton(onClick = onDismiss) {
                     Text(stringResource(R.string.cancel))
                 }
@@ -156,13 +164,13 @@ fun UpdateInstallingDialog(
 private fun UpdateInstallingConfirmButton(
     state: UpdateInstallingState,
     errorStep: UpdateInstallingStep.Error?,
-    canRetryWithoutValidation: Boolean,
-    onRetryWithoutValidation: () -> Unit,
+    canInstallAnyway: Boolean,
+    onInstallAnyway: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    if (canRetryWithoutValidation) {
+    if (canInstallAnyway) {
         TextButton(
-            onClick = onRetryWithoutValidation,
+            onClick = onInstallAnyway,
             colors = ButtonDefaults.textButtonColors(
                 contentColor = MaterialTheme.colorScheme.error,
             ),
@@ -216,6 +224,9 @@ fun UpdateDialogContent(state: UpdateInstallingState) {
         AnimatedVisibility(state.step is UpdateInstallingStep.NoCompatibleVersion) {
             ErrorMessageCard(stringResource(R.string.no_compatible_version_found_details))
         }
+        AnimatedVisibility(state.step is UpdateInstallingStep.LosesBluetooth) {
+            ErrorMessageCard(stringResource(R.string.update_loses_bluetooth_details))
+        }
         val errorStep = state.step as? UpdateInstallingStep.Error
         CapturedAnimatedVisibility(errorStep != null && errorStep.showError) {
             ErrorMessageCard(errorStep?.error ?: "Unknown error")
@@ -245,12 +256,19 @@ private fun UpdateInstallingStatus(modifier: Modifier = Modifier, step: UpdateIn
             progress = { step.progress / 100f },
         )
 
-        is UpdateInstallingStep.Installing -> LoadingIndicator(modifier = modifier)
+        is UpdateInstallingStep.Installing -> if (step.progress == null) {
+            LoadingIndicator(modifier = modifier)
+        } else {
+            CircularWavyProgressIndicator(modifier = modifier, progress = { step.progress / 100f })
+        }
 
-        is UpdateInstallingStep.Error, is UpdateInstallingStep.NoCompatibleVersion -> Icon(
+        is UpdateInstallingStep.Error,
+        is UpdateInstallingStep.NoCompatibleVersion,
+        is UpdateInstallingStep.LosesBluetooth,
+        -> Icon(
             modifier = modifier,
             painter = painterResource(R.drawable.baseline_error_outline_24),
-            contentDescription = stringResource(R.string.update_failed),
+            contentDescription = updateInstallingStatusMessage(step),
             tint = MaterialTheme.colorScheme.error,
         )
 
@@ -266,10 +284,21 @@ private fun UpdateInstallingStatus(modifier: Modifier = Modifier, step: UpdateIn
 @Composable
 private fun updateInstallingStatusMessage(step: UpdateInstallingStep): String = when (step) {
     is UpdateInstallingStep.Starting -> stringResource(R.string.starting_up)
+
     is UpdateInstallingStep.Downloading -> stringResource(R.string.downloading_version)
-    is UpdateInstallingStep.Installing -> stringResource(R.string.installing_update)
+
+    is UpdateInstallingStep.Installing -> if (step.progress == null) {
+        stringResource(R.string.installing_update)
+    } else {
+        stringResource(R.string.installing_update_over_bluetooth, step.progress)
+    }
+
+    is UpdateInstallingStep.LosesBluetooth -> stringResource(R.string.update_loses_bluetooth)
+
     is UpdateInstallingStep.NoCompatibleVersion -> stringResource(R.string.no_compatible_version_found)
+
     is UpdateInstallingStep.Error -> stringResource(R.string.update_failed)
+
     is UpdateInstallingStep.Done -> stringResource(R.string.update_completed)
 }
 
@@ -305,8 +334,18 @@ class SampleStateStepProvider : PreviewParameterProvider<UpdateInstallingState> 
             assetName = "WLED-1.2.3-WOW.bin",
         ),
         UpdateInstallingState(
-            step = UpdateInstallingStep.Installing,
+            step = UpdateInstallingStep.Installing(),
             canDismiss = false,
+            assetName = "WLED-1.2.3-WOW.bin",
+        ),
+        UpdateInstallingState(
+            step = UpdateInstallingStep.Installing(progress = 50),
+            canDismiss = false,
+            assetName = "WLED-1.2.3-WOW.bin",
+        ),
+        UpdateInstallingState(
+            step = UpdateInstallingStep.LosesBluetooth,
+            canDismiss = true,
             assetName = "WLED-1.2.3-WOW.bin",
         ),
         UpdateInstallingState(

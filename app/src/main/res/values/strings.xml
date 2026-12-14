@@ -247,6 +247,10 @@
     <string name="sound_sync_beta_notice">This feature is currently in beta and may change in future updates.</string>
     <string name="ignore_validation_warning">Bypassing firmware validation can make your device unreachable over Wi-Fi if this binary does not match your hardware.</string>
     <string name="install_anyway">Install Anyway</string>
+    <string name="installing_update_over_bluetooth">Installing over Bluetooth: %1$d%%</string>
+    <string name="update_loses_bluetooth">This firmware has no Bluetooth support</string>
+    <string name="update_loses_bluetooth_details">You can\'t reach this device over Bluetooth any more after installing it, only over Wi-Fi or USB.</string>
+    <string name="update_connection_notice">Firmware updates ignore the Bluetooth setting: they use Wi-Fi, and Bluetooth only if the device can\'t be reached over Wi-Fi.</string>
 
     <!-- Firmware Browser -->
     <string name="browse_versions">Other Versions &amp; Sources</string>

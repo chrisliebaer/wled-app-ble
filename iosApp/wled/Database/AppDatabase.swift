@@ -33,6 +33,7 @@ final class AppDatabase: Sendable {
     let deviceConnectionManager: DeviceConnectionManager
     let soundSyncDeviceConfigService: SoundSyncDeviceConfigService
     let nearbyBleBoards: NearbyBleBoards
+    let bleFirmwareSender: BleFirmwareSender
     #endif
 
     /// Completes once legacy Core Data devices have been imported and built-in repositories synced into Room.
@@ -80,6 +81,7 @@ final class AppDatabase: Sendable {
         self.deviceConnectionManager = container.deviceConnectionManager
         self.soundSyncDeviceConfigService = container.soundSyncDeviceConfigService
         self.nearbyBleBoards = container.nearbyBleBoards
+        self.bleFirmwareSender = container.bleFirmwareSender
 
         self.readyTask = Task {
             if !inMemory {

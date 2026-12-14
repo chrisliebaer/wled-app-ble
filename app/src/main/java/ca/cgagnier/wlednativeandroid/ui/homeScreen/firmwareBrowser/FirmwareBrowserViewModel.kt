@@ -10,6 +10,7 @@ import ca.cgagnier.wlednativeandroid.model.VersionWithAssets
 import ca.cgagnier.wlednativeandroid.repository.VersionWithAssetsRepository
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.service.api.github.GithubApi
+import ca.cgagnier.wlednativeandroid.service.ble.keepBleConnected
 import ca.cgagnier.wlednativeandroid.service.update.DeviceUpdateService
 import ca.cgagnier.wlednativeandroid.service.update.ReleaseService
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
@@ -37,7 +38,7 @@ class FirmwareBrowserViewModel(
     private val macAddress: String,
     private val githubApi: GithubApi,
     private val releaseService: ReleaseService,
-    deviceConnectionManager: DeviceConnectionManager,
+    private val deviceConnectionManager: DeviceConnectionManager,
 ) : ViewModel() {
 
     private data class BrowserState(
@@ -56,6 +57,9 @@ class FirmwareBrowserViewModel(
     private val deviceFlow = deviceConnectionManager.allDevicesWithState
         .map { devices -> devices.firstOrNull { it.device.macAddress == macAddress } }
         .distinctUntilChanged()
+
+    /** @see DeviceConnectionManager.keepBleConnected */
+    suspend fun keepBleConnected(): Nothing = deviceConnectionManager.keepBleConnected(macAddress)
 
     private val repoSelectionFlow = combine(
         deviceFlow,

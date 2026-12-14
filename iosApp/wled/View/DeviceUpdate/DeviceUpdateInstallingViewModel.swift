@@ -21,7 +21,10 @@ final class DeviceUpdateInstallingViewModel {
     enum UpdateStatus: Equatable {
         case idle
         case downloading(versionName: String, progress: Int)
-        case installing(versionName: String)
+        /// The progress is only known over Bluetooth.
+        case installing(versionName: String, progress: Int? = nil)
+        /// Asks the user: the new firmware has no Bluetooth support, but the board is paired.
+        case losesBluetooth(versionName: String)
         case completed
         case failed(versionName: String, error: String, canRetryWithoutValidation: Bool = false)
     }
@@ -33,6 +36,7 @@ final class DeviceUpdateInstallingViewModel {
         version: VersionWithAssets,
         selectedAsset: Asset? = nil,
         skipValidation: Bool = false,
+        mayLoseBluetooth: Bool = false,
         database: AppDatabase = .shared,
         cacheDirPath: String? = nil
     ) async {
@@ -44,7 +48,8 @@ final class DeviceUpdateInstallingViewModel {
             deviceApiFactory: database.deviceApiFactory,
             githubApi: database.githubApi,
             selectedAsset: selectedAsset,
-            cacheDirPath: cacheDirPath
+            cacheDirPath: cacheDirPath,
+            bleSender: database.bleFirmwareSender
         )
         let assetName = updateService.getAssetName()
         let fallbackName = assetName.isEmpty ? version.version.tagName : assetName
@@ -91,8 +96,17 @@ final class DeviceUpdateInstallingViewModel {
                 }
             }
 
+            if !mayLoseBluetooth, try await updateService.wouldLoseBle().boolValue {
+                status = .losesBluetooth(versionName: assetName)
+                return
+            }
             status = .installing(versionName: assetName)
-            let response = try await updateService.installUpdate(skipValidation: skipValidation)
+            let response = try await updateService.installUpdate(skipValidation: skipValidation) { [weak self] percent in
+                let progress = Int(truncating: percent)
+                Task { @MainActor in
+                    self?.showProgress(progress, versionName: assetName)
+                }
+            }
             guard response.isSuccessful else {
                 let plainTextError = DeviceUpdateService.companion.extractPlainTextError(response: response)
                 let errorMessage = if let plainTextError, !plainTextError.isEmpty {
@@ -136,5 +150,11 @@ final class DeviceUpdateInstallingViewModel {
             Self.logger.error("Firmware install failed: \(error.localizedDescription)")
             status = .failed(versionName: assetName, error: error.localizedDescription)
         }
+    }
+
+    /// Ignores progress that arrives after the result.
+    private func showProgress(_ progress: Int, versionName: String) {
+        guard case .installing = status else { return }
+        status = .installing(versionName: versionName, progress: progress)
     }
 }

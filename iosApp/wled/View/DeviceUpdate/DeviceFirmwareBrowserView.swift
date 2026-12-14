@@ -66,14 +66,7 @@ struct DeviceFirmwareBrowserView: View {
             .pickerStyle(.menu)
 
             if viewModel.isSwitchingSource, let sourceName = viewModel.selectedRepository?.name {
-                Label {
-                    Text("You are viewing firmware from \(sourceName) instead of your current update source. Make sure the binary you select matches your exact controller hardware before installing.")
-                        .font(.caption)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                }
-                .foregroundStyle(.secondary)
+                WarningLabel("You are viewing firmware from \(sourceName) instead of your current update source. Make sure the binary you select matches your exact controller hardware before installing.")
             }
 
             Picker("Update Channel", selection: $viewModel.selectedBranch) {
