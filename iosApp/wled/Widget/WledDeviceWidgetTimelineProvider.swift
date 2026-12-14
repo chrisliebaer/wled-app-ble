@@ -10,7 +10,8 @@ struct WledDeviceWidgetEntry: TimelineEntry, Equatable, Sendable {
 }
 
 /// `AppIntentTimelineProvider` for `WledDeviceWidget`, resolving device state from
-/// `WledWidgetSnapshotStore` and refreshing over HTTP via `WledWidgetController`.
+/// `WledWidgetSnapshotStore` and refreshing over HTTP via `WledWidgetController`. This runs in the widget extension,
+/// which can't use Bluetooth: a state the app got over BLE is kept until the next regular refresh.
 struct WledDeviceWidgetTimelineProvider: AppIntentTimelineProvider {
     static let refreshIntervalSeconds: TimeInterval = 15 * 60
     static let freshSnapshotWindowSeconds: TimeInterval = 5
@@ -79,7 +80,9 @@ struct WledDeviceWidgetTimelineProvider: AppIntentTimelineProvider {
 
         if let cached = snapshotStore.load(macAddress: targetDevice.id) {
             let age = currentTime.timeIntervalSince(cached.lastUpdatedDate)
-            if preferCachedOnly || (age >= 0 && age < Self.freshSnapshotWindowSeconds) {
+            let isOverBle = cached.isOnline && cached.bleRssi != nil
+            let window = isOverBle ? Self.refreshIntervalSeconds : Self.freshSnapshotWindowSeconds
+            if preferCachedOnly || (age >= 0 && age < window) {
                 return cached.updating(name: targetDevice.name, address: targetDevice.address)
             }
         }

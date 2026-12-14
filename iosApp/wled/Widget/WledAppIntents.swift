@@ -23,8 +23,11 @@ private extension WledDeviceEntity {
     }
 }
 
+// `LiveActivityIntent`: iOS runs these in the app's process, in the background, also for a widget's button. Only the app
+// can reach a device over Bluetooth; a plain `AppIntent` would run in the widget extension.
+
 /// Toggles a WLED device's power on or off from Widgets, Shortcuts, Siri, or Control Center.
-struct ToggleDevicePowerIntent: AppIntent {
+struct ToggleDevicePowerIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Toggle WLED Power"
     static let description = IntentDescription("Turns a WLED device on if it is off, or off if it is on.")
 
@@ -46,7 +49,7 @@ struct ToggleDevicePowerIntent: AppIntent {
 }
 
 /// Explicitly turns a WLED device on or off from Shortcuts, Siri, or Control Center.
-struct SetDevicePowerIntent: AppIntent {
+struct SetDevicePowerIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Set WLED Power"
     static let description = IntentDescription("Turns a WLED device on or off.")
 
@@ -85,7 +88,7 @@ struct SetDevicePowerIntent: AppIntent {
 
 /// Sets a WLED device's brightness percentage (`0%` to `100%`), providing parity with Android's
 /// Quick Settings `WledControlsService` range control.
-struct SetDeviceBrightnessIntent: AppIntent {
+struct SetDeviceBrightnessIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Set WLED Brightness"
     static let description = IntentDescription(
         "Sets the brightness of a WLED device from \(0, format: .percent) to \(100, format: .percent)."
@@ -125,7 +128,7 @@ struct SetDeviceBrightnessIntent: AppIntent {
 }
 
 /// Refreshes a WLED device's widget state on demand.
-struct RefreshDeviceWidgetIntent: AppIntent {
+struct RefreshDeviceWidgetIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Refresh WLED Device"
     static let description = IntentDescription("Refreshes the current status of a WLED device.")
 

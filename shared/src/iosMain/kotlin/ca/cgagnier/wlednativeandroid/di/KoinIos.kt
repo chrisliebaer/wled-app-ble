@@ -2,6 +2,7 @@ package ca.cgagnier.wlednativeandroid.di
 
 import androidx.datastore.core.DataStore
 import ca.cgagnier.wlednativeandroid.domain.AddressValidator
+import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.repository.DeviceRepository
 import ca.cgagnier.wlednativeandroid.repository.DevicesDatabase
 import ca.cgagnier.wlednativeandroid.repository.RepositoryDao
@@ -16,13 +17,18 @@ import ca.cgagnier.wlednativeandroid.repository.documentDirectory
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManagerConfig
 import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
+import ca.cgagnier.wlednativeandroid.service.DeviceStateRequest
 import ca.cgagnier.wlednativeandroid.service.IosNetworkConnectivityManager
 import ca.cgagnier.wlednativeandroid.service.NetworkConnectivityManager
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.service.api.createHttpClient
 import ca.cgagnier.wlednativeandroid.service.api.github.GithubApi
 import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_CLIENT
+import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcastReader
 import ca.cgagnier.wlednativeandroid.service.ble.BleDevicePage
+import ca.cgagnier.wlednativeandroid.service.ble.BleFirmwareUpdate
+import ca.cgagnier.wlednativeandroid.service.ble.BleStateSender
+import ca.cgagnier.wlednativeandroid.service.ble.BleUpdateObserver
 import ca.cgagnier.wlednativeandroid.service.ble.BluetoothPlatformState
 import ca.cgagnier.wlednativeandroid.service.ble.IosBluetoothPlatformState
 import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
@@ -42,6 +48,11 @@ import org.koin.dsl.module
 import org.koin.dsl.onClose
 import kotlin.random.Random
 
+private object NoOpBleUpdateObserver : BleUpdateObserver {
+    override fun onStarted() = Unit
+    override fun onFinished(device: Device, isOk: Boolean, answer: String) = Unit
+}
+
 internal val iosPlatformModule
     get() = module {
         includes(sharedModules)
@@ -54,7 +65,9 @@ internal val iosPlatformModule
         single<HttpClient> { DeviceApiFactory.createHttpClient(json = get()) } onClose { it?.close() }
         single<NetworkConnectivityManager> { IosNetworkConnectivityManager(get()) }
         single<BluetoothPlatformState> { IosBluetoothPlatformState() }
-        single { DeviceConnectionManagerConfig() }
+        // iOS also starts the app in the background, for a widget's button
+        single { DeviceConnectionManagerConfig(isPausedAtStart = true) }
+        single { BleFirmwareUpdate(scope = get(), observer = get()) }
     }
 
 /**
@@ -85,9 +98,20 @@ class KoinContainer private constructor(
     val soundSyncDeviceConfigService: SoundSyncDeviceConfigService get() = koin.get()
     val nearbyBleBoards: NearbyBleBoards get() = koin.get()
 
-    /** The page of the device with [macAddress], while it is reached over BLE. */
-    fun bleDevicePage(macAddress: String): BleDevicePage =
-        BleDevicePage(koin.get(BLE_HTTP_CLIENT), macAddress, deviceConnectionManager.bleUpdates(macAddress))
+    /** The page of [device], while it is reached over BLE. */
+    fun bleDevicePage(device: Device): BleDevicePage =
+        BleDevicePage(device, koin.get(BLE_HTTP_CLIENT), deviceConnectionManager, koin.get())
+
+    /** @param canUseBle False in the widget extension, which has no access to Bluetooth. */
+    fun deviceStateRequest(canUseBle: Boolean): DeviceStateRequest {
+        val overWifi = DeviceStateRequest.overWifi(deviceApiFactory)
+        if (!canUseBle) return DeviceStateRequest(overWifi)
+        return DeviceStateRequest(
+            sendOverWifi = overWifi,
+            readBroadcast = { koin.get<BleBroadcastReader>().read(it) },
+            sendOverBle = { device, patch -> koin.get<BleStateSender>().send(device, patch) },
+        )
+    }
 
     fun close() {
         koinApplication.close()
@@ -95,9 +119,10 @@ class KoinContainer private constructor(
     }
 
     companion object {
-        fun production(): KoinContainer = KoinContainer(
+        /** @param bleUpdateObserver Null where no updates are made (widget extension). */
+        fun production(bleUpdateObserver: BleUpdateObserver?): KoinContainer = KoinContainer(
             koinApplication {
-                modules(iosPlatformModule)
+                modules(iosPlatformModule, module { bleUpdateObserver?.let { observer -> single { observer } } })
             },
         )
 
@@ -116,9 +141,8 @@ class KoinContainer private constructor(
                             createUserPreferencesDataStore(producePath = { tempPath })
                         }
                         single<DeviceConnectionFactory> { connectionFactory ?: NoOpDeviceConnectionFactory }
-                        if (config != null) {
-                            single { config }
-                        }
+                        single { config ?: DeviceConnectionManagerConfig() }
+                        single<BleUpdateObserver> { NoOpBleUpdateObserver }
                         if (deviceApiFactory != null) {
                             single { deviceApiFactory }
                         }

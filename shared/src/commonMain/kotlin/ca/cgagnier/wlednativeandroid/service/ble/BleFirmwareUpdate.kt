@@ -1,8 +1,6 @@
-package ca.cgagnier.wlednativeandroid.service.bleupdate
+package ca.cgagnier.wlednativeandroid.service.ble
 
 import ca.cgagnier.wlednativeandroid.model.Device
-import ca.cgagnier.wlednativeandroid.service.ble.BlePageResponse
-import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,18 +10,20 @@ import kotlinx.coroutines.flow.asStateFlow
 /** @property percent How much of the firmware is sent. */
 data class BleUpdateProgress(val device: Device, val percent: Int)
 
+/** The app's part of a firmware update: keeps it running in the background, and tells the user the result. */
+interface BleUpdateObserver {
+    fun onStarted()
+
+    /** @param answer The board's answer; empty when the connection was lost. */
+    fun onFinished(device: Device, isOk: Boolean, answer: String)
+}
+
 /**
- * Sends a firmware update over BLE that goes on when the user leaves the device's page or the app: [BleUpdateService]
- * shows its progress meanwhile, and [BleUpdateNotifications] its result.
+ * Sends a firmware update over BLE that goes on when the user leaves the device's page or the app.
  *
  * @param scope The app's scope: the page's own ends with the page.
- * @param startService Starts [BleUpdateService].
  */
-class BleFirmwareUpdate(
-    private val scope: CoroutineScope,
-    private val notifications: BleUpdateNotifications,
-    private val startService: () -> Unit,
-) {
+class BleFirmwareUpdate(private val scope: CoroutineScope, private val observer: BleUpdateObserver) {
     private val _progress = MutableStateFlow<BleUpdateProgress?>(null)
 
     /** The running update, or null. */
@@ -47,12 +47,12 @@ class BleFirmwareUpdate(
         }
         return scope.async {
             try {
-                startService()
+                observer.onStarted()
                 val response = send { percent ->
                     _progress.value = BleUpdateProgress(device, percent)
                     onProgress(percent)
                 }
-                notifications.showResult(
+                observer.onFinished(
                     device,
                     response.status == BleProtocol.STATUS_OK,
                     response.body.decodeToString(),

@@ -97,11 +97,11 @@ import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_CLIENT
+import ca.cgagnier.wlednativeandroid.service.ble.BleFirmwareUpdate
 import ca.cgagnier.wlednativeandroid.service.ble.BlePageLoader
 import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
 import ca.cgagnier.wlednativeandroid.service.ble.blePageUrl
 import ca.cgagnier.wlednativeandroid.service.ble.isBlePageHost
-import ca.cgagnier.wlednativeandroid.service.bleupdate.BleFirmwareUpdate
 import ca.cgagnier.wlednativeandroid.ui.components.LoadingState.Finished
 import ca.cgagnier.wlednativeandroid.ui.components.LoadingState.Loading
 import io.ktor.client.HttpClient

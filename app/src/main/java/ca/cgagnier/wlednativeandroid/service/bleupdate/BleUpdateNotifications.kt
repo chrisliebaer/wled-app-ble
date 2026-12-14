@@ -11,9 +11,14 @@ import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.domain.DeepLinkHandler
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.resolveDeviceName
+import ca.cgagnier.wlednativeandroid.service.ble.BleUpdateObserver
+import ca.cgagnier.wlednativeandroid.service.ble.BleUpdateProgress
 
-/** The notifications of a firmware update over BLE: a silent one with its progress, then one with its result. */
-class BleUpdateNotifications(private val context: Context) {
+/**
+ * The notifications of a firmware update over BLE: a silent one with its progress ([BleUpdateService], which also keeps
+ * the app running), then one with its result.
+ */
+class BleUpdateNotifications(private val context: Context) : BleUpdateObserver {
 
     private val manager = NotificationManagerCompat.from(context)
 
@@ -30,9 +35,10 @@ class BleUpdateNotifications(private val context: Context) {
     @SuppressLint("MissingPermission") // Without it, nothing is shown
     fun showProgress(progress: BleUpdateProgress) = manager.notify(PROGRESS_ID, progress(progress))
 
-    /** @param answer The board's answer; empty when the connection was lost. */
+    override fun onStarted() = BleUpdateService.start(context)
+
     @SuppressLint("MissingPermission") // Without it, nothing is shown
-    fun showResult(device: Device, isOk: Boolean, answer: String) {
+    override fun onFinished(device: Device, isOk: Boolean, answer: String) {
         val title = if (isOk) R.string.ble_update_successful else R.string.ble_update_failed
         val text = when {
             isOk -> null

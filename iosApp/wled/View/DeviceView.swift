@@ -34,7 +34,7 @@ struct DeviceView: View {
             if renderWebView {
                 WebView(
                     url: URL(string: pageUrl),
-                    blePage: database.bleDevicePage(macAddress: device.id),
+                    blePage: database.bleDevicePage(device: device.device),
                     reload: $shouldWebViewRefresh,
                     isError: $isWebViewError,
                     isLoading: $isWebViewLoading

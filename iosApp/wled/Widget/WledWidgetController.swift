@@ -5,12 +5,9 @@ import Shared
 /// Controller responsible for fetching and mutating WLED device state for iOS widgets and App Intents.
 ///
 /// Mirrors Android's `WledWidgetManager` and `WledControlsService` using `:shared`'s `DeviceRepository`,
-/// `DeviceApiFactory`, `WidgetSnapshot`, and `BrightnessUtils`.
+/// `DeviceStateRequest`, `WidgetSnapshot`, and `BrightnessUtils`.
 struct WledWidgetController: Sendable {
     static let shared = WledWidgetController()
-
-    /// Matches `WledWidgetManager.WIDGET_REQUEST_TIMEOUT_SECONDS` on Android.
-    static let requestTimeoutSeconds: Int64 = 5
 
     private static let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "ca.cgagnier.wled-native",
@@ -28,7 +25,7 @@ struct WledWidgetController: Sendable {
         self.snapshotStore = snapshotStore
     }
 
-    /// Refreshes the state of a device over HTTP and returns an updated `WidgetSnapshot`.
+    /// Refreshes the state of a device over Wi-Fi or BLE and returns an updated `WidgetSnapshot`.
     func refreshDevice(
         macAddress: String,
         fallbackAddress: String? = nil,
@@ -93,6 +90,7 @@ struct WledWidgetController: Sendable {
         )
     }
 
+    /// - Returns: `nil` when the device has no address, or is in range but couldn't be changed.
     private func sendRequest(
         macAddress: String,
         fallbackAddress: String?,
@@ -106,23 +104,21 @@ struct WledWidgetController: Sendable {
         let cached = snapshotStore.load(macAddress: macAddress)
 
         guard let targetAddress = device?.address ?? fallbackAddress ?? cached?.address,
-              !targetAddress.isEmpty else {
+              !targetAddress.isEmpty || device?.bleId?.isEmpty == false else {
             Self.logger.warning("No address found for device MAC \(macAddress)")
             return nil
         }
 
-        let api = database.deviceApiFactory.create(
+        let reached = try? await database.deviceStateRequest.send(
+            device: device,
             address: targetAddress,
-            timeout: Self.requestTimeoutSeconds
-        )
-        let response = try? await api.postJson(
-            state: JsonPost(
+            patch: JsonPost(
                 isOn: desiredIsOn.map(KotlinBoolean.init(bool:)),
                 brightness: desiredBrightness.map(KotlinInt.init(int:)),
                 verbose: true
             )
         )
-        let state = (response?.isSuccessful == true) ? response?.body : nil
+        let state = reached?.state
         let isOnline = state != nil
         let effectiveFallbackIsOn = fallbackIsOn ?? cached?.isOn ?? false
 
@@ -136,9 +132,10 @@ struct WledWidgetController: Sendable {
             fallbackIsOn: isOnline ? (desiredIsOn ?? effectiveFallbackIsOn) : effectiveFallbackIsOn,
             fallbackColor: cached?.color ?? -1,
             fallbackSignalLevel: cached?.signalLevel ?? .good,
-            now: Int64(Date().timeIntervalSince1970 * 1000)
+            now: Int64(Date().timeIntervalSince1970 * 1000),
+            bleRssi: reached?.bleRssi
         )
         snapshotStore.save(snapshot, reloadTimelines: reloadTimelines)
-        return snapshot
+        return reached?.isApplied == false ? nil : snapshot
     }
 }

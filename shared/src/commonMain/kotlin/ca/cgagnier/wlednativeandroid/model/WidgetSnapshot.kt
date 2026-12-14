@@ -45,7 +45,8 @@ fun DeviceWithState.toWidgetSnapshot(
         isOnline = isOnline,
     ),
     now = now,
-).copy(bleRssi = bleRssi)
+    bleRssi = bleRssi,
+)
 
 /**
  * Resolves the display name for a [Device] following the hierarchy:
@@ -76,6 +77,7 @@ fun createWidgetSnapshotFromState(
     fallbackColor: Int = -1,
     fallbackSignalLevel: WifiSignalLevel = WifiSignalLevel.GOOD,
     now: Long = currentTimeMillis(),
+    bleRssi: Int? = null,
 ): WidgetSnapshot {
     val color = getColorFromState(state) ?: fallbackColor
     val resolvedName = resolveDeviceName(device, defaultName)
@@ -94,6 +96,7 @@ fun createWidgetSnapshotFromState(
         brightness = state?.brightness,
         signalLevel = resolvedSignalLevel,
         lastUpdated = now,
+        bleRssi = bleRssi,
     )
 }
 

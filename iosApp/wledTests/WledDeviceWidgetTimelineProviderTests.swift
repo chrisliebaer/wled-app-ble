@@ -106,6 +106,30 @@ struct WledDeviceWidgetTimelineProviderTests {
         #expect(data?.isOn == true)
     }
 
+    @Test func resolveWidgetDataKeepsStateTheAppGotOverBle() async throws {
+        let device = try await insertDevice(customName: "Car")
+        snapshotStore.save(
+            WledWidgetData(
+                macAddress: mac,
+                address: host,
+                name: "Car",
+                isOn: true,
+                lastUpdated: Int64(now.timeIntervalSince1970 * 1000) - 60_000,
+                bleRssi: -60
+            ),
+            reloadTimelines: false
+        )
+
+        let data = await provider.resolveWidgetData(
+            for: SelectWledDeviceWidgetIntent(device: WledDeviceEntity(device: device)),
+            preferCachedOnly: false,
+            now: now
+        )
+
+        #expect(StubURLProtocol.requests(for: host).isEmpty)
+        #expect(data?.isOnline == true)
+    }
+
     @Test func resolveWidgetDataRefreshesOverHttpWhenCachedSnapshotIsStale() async throws {
         let device = try await insertDevice(customName: "Office Lamp")
         let staleTimestampMs = Int64(now.timeIntervalSince1970 * 1000) - 60_000

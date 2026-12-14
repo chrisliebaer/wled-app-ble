@@ -17,6 +17,8 @@ final class AppDatabase: Sendable {
     let database: DevicesDatabase
     let deviceRepository: DeviceRepository
     let deviceApiFactory: DeviceApiFactory
+    /// Reads or changes a device's state for widgets, Shortcuts and Siri.
+    let deviceStateRequest: DeviceStateRequest
     #if !WIDGET_EXTENSION
     // Computed because `any RepositoryDao` (an Obj-C protocol existential) is not Sendable in Swift 6;
     // Koin's `repositoryDao` binding returns a singleton instance.
@@ -51,14 +53,21 @@ final class AppDatabase: Sendable {
                 deviceApiFactory: deviceApiFactory
             )
         } else {
-            container = KoinContainer.companion.production()
+            #if WIDGET_EXTENSION
+            container = KoinContainer.companion.production(bleUpdateObserver: nil)
+            #else
+            container = KoinContainer.companion.production(bleUpdateObserver: BleUpdateNotifier())
+            #endif
         }
         self.koinContainer = container
         self.database = container.database
         let repository = container.deviceRepository
         self.deviceRepository = repository
         self.deviceApiFactory = container.deviceApiFactory
-        #if !WIDGET_EXTENSION
+        #if WIDGET_EXTENSION
+        self.deviceStateRequest = container.deviceStateRequest(canUseBle: false)
+        #else
+        self.deviceStateRequest = container.deviceStateRequest(canUseBle: true)
         self.versionWithAssetsRepository = container.versionWithAssetsRepository
         let userPrefsRepo = container.userPreferencesRepository
         self.userPreferencesRepository = userPrefsRepo
@@ -104,7 +113,8 @@ final class AppDatabase: Sendable {
                 Self.logger.error("Failed to sync built-in repositories: \(error.localizedDescription)")
             }
         }
-        #else
+        #endif
+        #if WIDGET_EXTENSION
         self.readyTask = Task {}
         #endif
     }
@@ -122,8 +132,8 @@ final class AppDatabase: Sendable {
 
     #if !WIDGET_EXTENSION
     /// The page of a device while it is reached over BLE.
-    func bleDevicePage(macAddress: String) -> BleDevicePage {
-        koinContainer.bleDevicePage(macAddress: macAddress)
+    func bleDevicePage(device: Device) -> BleDevicePage {
+        koinContainer.bleDevicePage(device: device)
     }
 
     /// Refreshes available GitHub releases for all repositories used by known devices,
@@ -193,6 +203,8 @@ extension NearbyBleBoards: @retroactive @unchecked Sendable {}
 extension NearbyBleBoard: @retroactive @unchecked Sendable {}
 extension BlePairingResult: @retroactive @unchecked Sendable {}
 extension BleScanRound: @retroactive @unchecked Sendable {}
+extension DeviceStateRequest: @retroactive @unchecked Sendable {}
+extension ReachedState: @retroactive @unchecked Sendable {}
 extension BleDevicePage: @retroactive @unchecked Sendable {}
 extension BlePageResponse: @retroactive @unchecked Sendable {}
 extension SoundSyncDeviceConfig: @retroactive @unchecked Sendable {}

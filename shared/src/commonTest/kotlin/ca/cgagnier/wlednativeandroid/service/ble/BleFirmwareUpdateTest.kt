@@ -1,9 +1,6 @@
-package ca.cgagnier.wlednativeandroid.service.bleupdate
+package ca.cgagnier.wlednativeandroid.service.ble
 
 import ca.cgagnier.wlednativeandroid.model.Device
-import ca.cgagnier.wlednativeandroid.service.ble.BlePageResponse
-import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -11,23 +8,29 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BleFirmwareUpdateTest {
 
     private val device = Device(macAddress = "AABBCCDDEEFF", address = "")
-    private val notifications = mockk<BleUpdateNotifications>(relaxed = true)
-    private var serviceStarts = 0
+    private val observer = object : BleUpdateObserver {
+        var starts = 0
+        val results = mutableListOf<Triple<Device, Boolean, String>>()
+
+        override fun onStarted() {
+            starts++
+        }
+
+        override fun onFinished(device: Device, isOk: Boolean, answer: String) {
+            results += Triple(device, isOk, answer)
+        }
+    }
     private val boardAnswers = CompletableDeferred<BlePageResponse>()
 
-    private fun TestScope.update() = BleFirmwareUpdate(
-        CoroutineScope(backgroundScope.coroutineContext),
-        notifications,
-        startService = { serviceStarts++ },
-    )
+    private fun TestScope.update() = BleFirmwareUpdate(CoroutineScope(backgroundScope.coroutineContext), observer)
 
     private fun answer(status: Int, text: String) = BlePageResponse(status, "text/plain", text.encodeToByteArray())
 
@@ -37,7 +40,7 @@ class BleFirmwareUpdateTest {
     }
 
     @Test
-    fun `the page and the service get the progress`() = runTest {
+    fun thePageAndTheAppGetTheProgress() = runTest {
         val update = update()
         val onPage = mutableListOf<Int>()
 
@@ -46,11 +49,11 @@ class BleFirmwareUpdateTest {
 
         assertEquals(listOf(42), onPage)
         assertEquals(BleUpdateProgress(device, 42), update.progress.value)
-        assertEquals(1, serviceStarts)
+        assertEquals(1, observer.starts)
     }
 
     @Test
-    fun `the update goes on without its page`() = runTest {
+    fun theUpdateGoesOnWithoutItsPage() = runTest {
         val update = update()
         val page = backgroundScope.launch { update.start() }
         runCurrent()
@@ -61,26 +64,26 @@ class BleFirmwareUpdateTest {
         boardAnswers.complete(answer(200, "Update successful!"))
         runCurrent()
 
-        verify { notifications.showResult(device, true, "Update successful!") }
+        assertEquals(listOf(Triple(device, true, "Update successful!")), observer.results)
         assertNull(update.progress.value)
     }
 
     @Test
-    fun `a lost connection is reported`() = runTest {
+    fun aLostConnectionIsReported() = runTest {
         boardAnswers.complete(answer(503, ""))
 
         update().start()
 
-        verify { notifications.showResult(device, false, "") }
+        assertEquals(listOf(Triple(device, false, "")), observer.results)
     }
 
     @Test
-    fun `a second update is refused while one is running`() = runTest {
+    fun aSecondUpdateIsRefusedWhileOneIsRunning() = runTest {
         val update = update()
         backgroundScope.launch { update.start() }
         runCurrent()
 
         assertEquals(503, update.start().status)
-        assertEquals(1, serviceStarts)
+        assertEquals(1, observer.starts)
     }
 }
