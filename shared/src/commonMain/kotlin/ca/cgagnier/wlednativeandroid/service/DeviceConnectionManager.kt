@@ -116,10 +116,15 @@ class DeviceConnectionManager(
         }
     }
 
+    private val pendingChanges = PendingChanges(managerScope) { mac, reported ->
+        updateDevice(mac) { it.copy(stateInfo = reported) }
+    }
+
     private val broadcasts = BleBroadcasts(managerScope, timeProvider) { mac, broadcast ->
         updateDevice(mac) {
             val lastSeen = if (broadcast == null) timeProvider() else it.device.lastSeen
-            it.copy(device = it.device.copy(lastSeen = lastSeen), broadcast = broadcast)
+            val shown = broadcast?.let { pendingChanges.applyTo(mac, it) }
+            it.copy(device = it.device.copy(lastSeen = lastSeen), broadcast = shown)
         }
     }
 
@@ -370,8 +375,11 @@ class DeviceConnectionManager(
         }
     }
 
-    private suspend fun onIncomingStateInfo(mac: String, connection: DeviceConnection, stateInfo: DeviceStateInfo) {
+    private suspend fun onIncomingStateInfo(mac: String, connection: DeviceConnection, received: DeviceStateInfo) {
         if (synchronized(lock) { sessions[mac]?.connection !== connection }) return
+        val isOverBle = connection.link.value.transport == DeviceTransport.BLE
+        if (!isOverBle) pendingChanges.forget(mac)
+        val stateInfo = pendingChanges.applyTo(mac, received)
         val now = timeProvider()
         val current = _allDevicesWithState.value.firstOrNull { it.device.macAddress == mac } ?: return
         val currentDevice = current.device
@@ -385,9 +393,7 @@ class DeviceConnectionManager(
         }
         val repoId = resolvedRepoId ?: currentDevice.repositoryId
         persistMetadataChanges(mac, currentDevice, name, branch, repoId)
-        if (connection.link.value.transport == DeviceTransport.BLE) {
-            learnAddress(mac, currentDevice.address, stateInfo.info.ipAddress)
-        }
+        if (isOverBle) learnAddress(mac, currentDevice.address, stateInfo.info.ipAddress)
 
         // 2. Throttled lastSeen persistence
         persistThrottledLastSeen(mac, now)
@@ -777,9 +783,15 @@ class DeviceConnectionManager(
         }
         val previous = previousList.firstOrNull { it.device.macAddress == macAddress } ?: return false
 
-        val success = bleUsers.use(macAddress) { connection.sendState(patch) }
-        if (!success) updateDevice(macAddress) { it.rolledBack(patch, previous) }
-        return success
+        return pendingChanges.during(
+            macAddress,
+            patch,
+            isOverBle = { connection.link.value.transport == DeviceTransport.BLE },
+            onRefused = { reported ->
+                val latest = previous.copy(stateInfo = reported ?: previous.stateInfo)
+                updateDevice(macAddress) { it.rolledBack(patch, latest) }
+            },
+        ) { bleUsers.use(macAddress) { connection.sendState(patch) } }
     }
 
     fun destroy() {
@@ -836,18 +848,6 @@ private fun DeviceWithState.rolledBack(patch: State, previous: DeviceWithState):
         previous.stateInfo?.let { info.copy(state = rollbackPatch(info.state, patch, it.state)) } ?: info
     },
     broadcast = broadcast?.let { previous.broadcast ?: it },
-)
-
-private fun applyPatch(original: State, patch: State): State = original.copy(
-    isOn = patch.isOn ?: original.isOn,
-    brightness = patch.brightness ?: original.brightness,
-    transition = patch.transition ?: original.transition,
-    selectedPresetId = patch.selectedPresetId ?: original.selectedPresetId,
-    selectedPlaylistId = patch.selectedPlaylistId ?: original.selectedPlaylistId,
-    nightlight = patch.nightlight ?: original.nightlight,
-    liveDataOverride = patch.liveDataOverride ?: original.liveDataOverride,
-    mainSegment = patch.mainSegment ?: original.mainSegment,
-    segment = patch.segment ?: original.segment,
 )
 
 private fun <T> rollbackField(current: T?, patch: T?, previous: T?): T? =

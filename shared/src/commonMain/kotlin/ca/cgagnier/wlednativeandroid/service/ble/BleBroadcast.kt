@@ -76,20 +76,14 @@ internal class BleBroadcasts(
     private val timeProvider: () -> Long,
     private val onChange: (mac: String, broadcast: BleBroadcast?) -> Unit,
 ) {
-    private class Seen(
-        val expiry: Job,
-        val shown: BleBroadcast,
-        val busySince: Long? = null,
-        val disconnectedAt: Long? = null,
-    )
+    private class Seen(val expiry: Job, val busySince: Long? = null, val disconnectedAt: Long? = null)
 
     private val lock = SynchronizedObject()
     private val seen = mutableMapOf<String, Seen>()
 
     /**
      * @param isConnecting This phone is connecting to the board: the board reports a connected phone from the first
-     *   moment, so for [OWN_CONNECTION_TIME_MS] that counts as this phone. The state shown stays meanwhile: the user
-     *   may have changed it, which is why the phone connects.
+     *   moment, so for [OWN_CONNECTION_TIME_MS] that counts as this phone.
      * @return Whether another phone is connected to the board.
      */
     fun onSeen(mac: String, broadcast: BleBroadcast, isConnecting: Boolean): Boolean {
@@ -101,18 +95,16 @@ internal class BleBroadcasts(
             val isOwnConnection = (isConnecting && now - (busySince ?: now) < OWN_CONNECTION_TIME_MS) ||
                 last?.disconnectedAt?.let { now - it < OWN_DISCONNECTION_TIME_MS } == true
             val current = if (isOwnConnection) broadcast.copy(isBusy = false) else broadcast
-            val keepsShown = isConnecting && last != null && !last.shown.isBusy && !current.isBusy
-            val shown = if (keepsShown) last.shown else current
-            seen[mac] = Seen(expire(mac), shown, busySince, last?.disconnectedAt)
-            if (!keepsShown) onChange(mac, shown)
-            shown.isBusy
+            seen[mac] = Seen(expire(mac), busySince, last?.disconnectedAt)
+            onChange(mac, current)
+            current.isBusy
         }
     }
 
     /** This phone disconnects from the board: [lastState] is shown until the board broadcasts again. */
     fun onDisconnecting(mac: String, lastState: BleBroadcast) = synchronized(lock) {
         seen[mac]?.expiry?.cancel()
-        seen[mac] = Seen(expire(mac), lastState, disconnectedAt = timeProvider())
+        seen[mac] = Seen(expire(mac), disconnectedAt = timeProvider())
         onChange(mac, lastState)
     }
 
@@ -129,8 +121,8 @@ internal class BleBroadcasts(
         /** As long as a connection attempt may take. */
         const val OWN_CONNECTION_TIME_MS = 30_000L
 
-        /** The board may report this phone as connected for a moment after it disconnected. */
-        const val OWN_DISCONNECTION_TIME_MS = 2_000L
+        /** The board may report this phone as connected for some seconds after it disconnected. */
+        const val OWN_DISCONNECTION_TIME_MS = 10_000L
     }
 }
 

@@ -224,7 +224,9 @@ class WifiOrBleConnection(
         return wifi?.sendState(state) ?: false
     }
 
-    override val isConnectingOverBle: Boolean get() = bleStatus.value == WebsocketStatus.CONNECTING
+    /** Also between two attempts. */
+    override val isConnectingOverBle: Boolean
+        get() = synchronized(lock) { bleJob?.isActive == true } && bleStatus.value != WebsocketStatus.CONNECTED
 
     /** Started alongside Wi-Fi, which still wins: a board out of range isn't tried (an attempt takes ~30 s to fail). */
     override fun onBleSeenNearby(isBusy: Boolean) {

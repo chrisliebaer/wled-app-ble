@@ -397,6 +397,22 @@ class WifiOrBleConnectionTest {
         assertEquals(listOf(2, 3, 4, 5, 6, 7), attempts)
     }
 
+    /** Otherwise the board, which still reports this phone, would count as used by another one. */
+    @Test
+    fun betweenTwoAttemptsItIsStillConnectingOverBle() = runTest {
+        ble.connectResult = BleStatus.DISCONNECTED
+        val connection = connection(withWifi = false)
+        assertEquals(1, ble.connectCalls)
+        assertTrue(connection.isConnectingOverBle)
+
+        ble.connectResult = BleStatus.CONNECTED
+        advanceTimeBy(2.seconds)
+        runCurrent()
+
+        assertEquals(WebsocketStatus.CONNECTED, connection.status.value)
+        assertFalse(connection.isConnectingOverBle)
+    }
+
     @Test
     fun aBoardWithoutStateInfoIsDisconnected() = runTest {
         ble.answers = emptyMap()

@@ -203,5 +203,6 @@ internal fun TestScope.createTestManager(
         backgroundDispatcher = testDispatcher,
         ioDispatcher = testDispatcher,
         config = config,
+        timeProvider = { testScheduler.currentTime },
     )
 }

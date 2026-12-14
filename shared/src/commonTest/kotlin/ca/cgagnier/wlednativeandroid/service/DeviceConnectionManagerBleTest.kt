@@ -281,14 +281,126 @@ class DeviceConnectionManagerBleTest {
         assertEquals(true, manager.device.state?.isOn)
     }
 
+    /** A board that broadcasts brightness 10 and whose answers to changes the test gives. */
+    private suspend fun TestScope.changing(
+        vararg brightness: Int,
+    ): Triple<DeviceConnectionManager, FakeDeviceConnection, List<CompletableDeferred<Boolean>>> {
+        val manager = seen(BROADCAST.copy(brightness = 10))
+        val connection = factory.createdConnections.getValue(ADDRESS)
+        connection.link.value = ConnectionLink(transport = DeviceTransport.BLE)
+        val answers = brightness.map { value ->
+            CompletableDeferred<Boolean>().also { answer ->
+                connection.sendStateDeferred = answer
+                backgroundScope.launch { manager.setBrightness(MAC, value) }
+                runCurrent()
+            }
+        }
+        return Triple(manager, connection, answers)
+    }
+
+    private suspend fun TestScope.report(connection: FakeDeviceConnection, brightness: Int) {
+        val stateInfo = stateInfoReporting("")
+        connection.emitStateInfo(stateInfo.copy(state = stateInfo.state.copy(brightness = brightness)))
+        runCurrent()
+    }
+
+    private val DeviceConnectionManager.brightness get() = device.state?.brightness
+
+    /** The board sends its state as soon as it's connected, before it gets the change. */
     @Test
-    fun whileConnectingTheChangedStateStays() = runTest {
-        val manager = seen(BROADCAST, connecting = true)
-        manager.setPower(MAC, isOn = false)
+    fun theStateSentBeforeTheChangeArrivesIsNotShown() = runTest {
+        val (manager, connection, answers) = changing(20)
 
-        manager.onBleSeenNearby(BLE_ID, BROADCAST)
+        connection.connect()
+        report(connection, 10)
+        assertEquals(20, manager.brightness)
+        answers[0].complete(true)
+        runCurrent()
+        assertEquals(20, manager.brightness)
+        report(connection, 20)
+        report(connection, 50)
 
-        assertEquals(false, manager.device.state?.isOn)
+        assertEquals(50, manager.brightness)
+    }
+
+    @Test
+    fun theStateSentBeforeARefusedChangeIsShown() = runTest {
+        val (manager, connection, answers) = changing(20)
+        connection.connect()
+        report(connection, 11)
+
+        answers[0].complete(false)
+        runCurrent()
+
+        assertEquals(11, manager.brightness)
+    }
+
+    /** The board's report of a change may arrive after its answer to the next one. */
+    @Test
+    fun aLateReportOfAnEarlierChangeIsNotShown() = runTest {
+        val (manager, connection, answers) = changing(20, 30)
+        connection.connect()
+        answers.forEach { it.complete(true) }
+        runCurrent()
+
+        report(connection, 20)
+        assertEquals(30, manager.brightness)
+        report(connection, 30)
+        report(connection, 20)
+
+        assertEquals(20, manager.brightness)
+    }
+
+    @Test
+    fun aChangeTheBoardNeverReportsIsForgotten() = runTest {
+        val (manager, connection, answers) = changing(20)
+        connection.connect()
+        answers[0].complete(true)
+        runCurrent()
+        report(connection, 50)
+        assertEquals(20, manager.brightness)
+
+        advanceTimeBy(3_001L)
+
+        assertEquals(50, manager.brightness)
+    }
+
+    @Test
+    fun anAcceptedChangeStaysWhenTheBoardDoesNotReportIt() = runTest {
+        val (manager, connection, answers) = changing(20)
+        connection.connect()
+        report(connection, 10)
+        answers[0].complete(true)
+
+        advanceTimeBy(3_001L)
+
+        assertEquals(20, manager.brightness)
+    }
+
+    /** While a connection attempt is repeated, the board broadcasts the old state. */
+    @Test
+    fun aBroadcastWithoutTheChangeIsNotShown() = runTest {
+        val (manager, _, _) = changing(20)
+
+        manager.onBleSeenNearby(BLE_ID, BROADCAST.copy(brightness = 10))
+        runCurrent()
+
+        assertEquals(20, manager.brightness)
+    }
+
+    @Test
+    fun aStateOverWifiIsShownAtOnce() = runTest {
+        val (manager, connection, answers) = changing(20)
+        connection.connect()
+        answers[0].complete(true)
+        runCurrent()
+        report(connection, 10)
+
+        connection.link.value = ConnectionLink()
+        report(connection, 40)
+        advanceTimeBy(3_001L)
+
+        assertEquals(40, manager.brightness)
     }
 
     @Test
@@ -307,8 +419,12 @@ class DeviceConnectionManagerBleTest {
 
         assertTrue(manager.device.isNearby)
         // The board hasn't noticed yet that this phone is gone
+        advanceTimeBy(5.seconds)
         manager.onBleSeenNearby(BLE_ID, BROADCAST.copy(isBusy = true))
         assertFalse(manager.device.isInUseElsewhere)
+        advanceTimeBy(5.seconds)
+        manager.onBleSeenNearby(BLE_ID, BROADCAST.copy(isBusy = true))
+        assertTrue(manager.device.isInUseElsewhere)
     }
 
     @Test
