@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,6 +108,9 @@ class NearbyBleBoards(
 ) {
     private val _boards = MutableStateFlow<Map<String, NearbyBleBoard>>(emptyMap())
 
+    /** Boards this phone is pairing, or was until [OWN_DISCONNECTION_TIME] ago: they report us as a connected phone. */
+    private val connectedByPairing = MutableStateFlow<Set<String>>(emptySet())
+
     /** Keyed by [NearbyBleBoard.bleId]. */
     val boards: StateFlow<Map<String, NearbyBleBoard>> = _boards.asStateFlow()
 
@@ -148,7 +152,7 @@ class NearbyBleBoards(
      */
     suspend fun watchPairedBoards(isNeeded: Flow<Boolean>) {
         isNeeded.distinctUntilChanged().collectLatest { needed ->
-            if (needed) scanner.scan().collect(onPairedBoardSeen)
+            if (needed) scanner.scan().collect(::reportPairedBoard)
         }
     }
 
@@ -163,7 +167,7 @@ class NearbyBleBoards(
 
     private suspend fun onAdvertisement(advertisement: BleAdvertisement) {
         if (store.isPaired(advertisement.bleId)) {
-            onPairedBoardSeen(advertisement)
+            reportPairedBoard(advertisement)
             return
         }
         val mac = advertisement.macAddress
@@ -182,6 +186,17 @@ class NearbyBleBoards(
         }
     }
 
+    private fun reportPairedBoard(advertisement: BleAdvertisement) {
+        val isOwnConnection = advertisement.bleId in connectedByPairing.value
+        onPairedBoardSeen(
+            if (isOwnConnection) {
+                advertisement.copy(broadcast = advertisement.broadcast?.copy(isBusy = false))
+            } else {
+                advertisement
+            },
+        )
+    }
+
     /** The name the board will have once paired. */
     private fun nameOf(device: Device?, bleId: String, mac: String): String =
         resolveDeviceName(device?.copy(bleId = bleId), bleBoardName(mac))
@@ -192,6 +207,7 @@ class NearbyBleBoards(
      */
     suspend fun pair(bleId: String): BlePairingResult {
         _boards.update { boards -> boards[bleId]?.let { boards + (bleId to it.copy(isPairing = true)) } ?: boards }
+        connectedByPairing.update { it + bleId }
         val connection = connectionFactory.create(bleId, scope)
         return try {
             pairWith(connection).also { logger.i { "Pairing $bleId: $it" } }
@@ -199,6 +215,10 @@ class NearbyBleBoards(
             withContext(NonCancellable) {
                 connection.disconnect()
                 _boards.update { it - bleId }
+                scope.launch {
+                    delay(OWN_DISCONNECTION_TIME)
+                    connectedByPairing.update { it - bleId }
+                }
             }
         }
     }
@@ -237,6 +257,9 @@ class NearbyBleBoards(
 
         /** Full scans in a row that must miss a board before it is removed. */
         const val MISSED_SCANS_BEFORE_REMOVAL = 2
+
+        /** The board may report this phone as connected for some seconds after it disconnected. */
+        private val OWN_DISCONNECTION_TIME = 10.seconds
         private const val INFO_REQUEST = "GET /json/info"
     }
 }

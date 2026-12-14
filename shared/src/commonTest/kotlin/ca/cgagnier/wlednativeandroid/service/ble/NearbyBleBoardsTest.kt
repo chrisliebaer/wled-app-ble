@@ -346,6 +346,31 @@ class NearbyBleBoardsTest {
     }
 
     @Test
+    fun theConnectionUsedForPairingIsNotReportedAsAnotherPhone() = runTest {
+        val busy = mutableListOf<Boolean?>()
+        val boards = NearbyBleBoards(
+            scanner = { advertisements },
+            connectionFactory = { _, _ -> connection },
+            store = store,
+            json = defaultJson,
+            scope = backgroundScope,
+            onPairedBoardSeen = { busy += it.broadcast?.isBusy },
+        )
+        backgroundScope.launch { boards.watchPairedBoards(flowOf(true)) }
+        runCurrent()
+        val broadcast = BleBroadcast(isOn = true, isBusy = true, brightness = 9, color = listOf(1, 2, 3), rssi = -60)
+        val advertisement = BleAdvertisement(BLE_ID, "WLED", -60, broadcast)
+
+        boards.pair(BLE_ID)
+        advertisements.emit(advertisement)
+        advanceTimeBy(11.seconds)
+        advertisements.emit(advertisement)
+        runCurrent()
+
+        assertEquals(listOf<Boolean?>(false, true), busy)
+    }
+
+    @Test
     fun pairReportsNotPairedWhenTheBoardRefuses() = runTest {
         connection.connectResult = BleStatus.NOT_PAIRED
         val boards = scanning()
