@@ -1,7 +1,7 @@
 package ca.cgagnier.wlednativeandroid.service.bleupdate
 
 import ca.cgagnier.wlednativeandroid.model.Device
-import ca.cgagnier.wlednativeandroid.ui.components.BlePageResponse
+import ca.cgagnier.wlednativeandroid.service.ble.BlePageResponse
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred

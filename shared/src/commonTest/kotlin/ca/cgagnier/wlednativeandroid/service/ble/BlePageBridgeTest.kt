@@ -1,16 +1,13 @@
-package ca.cgagnier.wlednativeandroid.ui.components
+package ca.cgagnier.wlednativeandroid.service.ble
 
-import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
-import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
-import ca.cgagnier.wlednativeandroid.service.ble.bleHttpClient
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class BlePageBridgeTest {
 
@@ -26,21 +23,21 @@ class BlePageBridgeTest {
         Json.parseToJsonElement(BlePageBridge().answer(message, loader.takeIf { withLoader }).text).jsonObject
 
     @Test
-    fun `a POST's body goes to the loader`() = runTest {
+    fun aPOSTSBodyGoesToTheLoader() = runTest {
         reply("""{"id":1,"path":"/json/si","body":"{\"on\":true}"}""")
 
         assertEquals(listOf("POST /json/si\n{\"on\":true}"), sent)
     }
 
     @Test
-    fun `an upload's Base64 content is sent as bytes`() = runTest {
+    fun anUploadSBase64ContentIsSentAsBytes() = runTest {
         reply("""{"id":1,"path":"/upload?name=a.txt","data":"aGVsbG8="}""")
 
         assertEquals(listOf("POST /upload?name=a.txt\nhello"), sent)
     }
 
     @Test
-    fun `the progress of an update goes to the page`() = runTest {
+    fun theProgressOfAnUpdateGoesToThePage() = runTest {
         val progress = mutableListOf<String>()
 
         val request = """{"id":1,"path":"/update?skipValidation=","data":"aGVsbG8="}"""
@@ -50,24 +47,24 @@ class BlePageBridgeTest {
     }
 
     @Test
-    fun `the reply carries the request's id`() = runTest {
+    fun theReplyCarriesTheRequestSId() = runTest {
         assertEquals("7", reply("""{"id":7,"path":"/json/si","body":"{}"}""")["id"].toString())
     }
 
     @Test
-    fun `the reply carries the loader's answer`() = runTest {
+    fun theReplyCarriesTheLoaderSAnswer() = runTest {
         val answer = reply("""{"id":1,"path":"/json/si","body":"{}"}""")
 
         assertEquals("""200 "{\"state\":{}}"""", "${answer["status"]} ${answer["body"]}")
     }
 
     @Test
-    fun `an unreadable message is a bad request`() = runTest {
+    fun anUnreadableMessageIsABadRequest() = runTest {
         assertEquals("400", reply("not json")["status"].toString())
     }
 
     @Test
-    fun `without a loader the reply is service unavailable`() = runTest {
+    fun withoutALoaderTheReplyIsServiceUnavailable() = runTest {
         assertEquals(
             "503",
             reply("""{"id":1,"path":"/json/si","body":"{}"}""", withLoader = false)["status"].toString(),
@@ -75,7 +72,7 @@ class BlePageBridgeTest {
     }
 
     @Test
-    fun `the board's updates are passed on as text`() = runTest {
+    fun theBoardSUpdatesArePassedOnAsText() = runTest {
         val updates = flowOf(BleMessage(BleProtocol.STATUS_OK, """{"state":{}}""".encodeToByteArray()))
 
         val sent = BlePageBridge().updates(BlePageLoader(client, "aabbccddeeff", updates)).toList()
@@ -84,7 +81,7 @@ class BlePageBridgeTest {
     }
 
     @Test
-    fun `without a loader there are no updates`() = runTest {
+    fun withoutALoaderThereAreNoUpdates() = runTest {
         assertEquals(emptyList<String>(), BlePageBridge().updates(null).toList())
     }
 }

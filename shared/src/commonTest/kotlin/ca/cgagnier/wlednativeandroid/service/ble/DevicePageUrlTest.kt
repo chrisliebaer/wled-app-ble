@@ -1,13 +1,12 @@
-package ca.cgagnier.wlednativeandroid.ui.components
+package ca.cgagnier.wlednativeandroid.service.ble
 
 import ca.cgagnier.wlednativeandroid.model.Device
-import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
 import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketStatus
-import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class DevicePageUrlTest {
 
@@ -36,44 +35,44 @@ class DevicePageUrlTest {
     }
 
     @Test
-    fun `a device in Bluetooth range is opened over BLE`() {
+    fun aDeviceInBluetoothRangeIsOpenedOverBLE() {
         assertEquals(bleUrl, nearbyPageUrl(displayedUrl = null))
     }
 
     @Test
-    fun `a device used by another phone isn't opened over BLE`() {
+    fun aDeviceUsedByAnotherPhoneIsnTOpenedOverBLE() {
         assertEquals(wifiUrl, nearbyPageUrl(displayedUrl = null, isBusy = true))
     }
 
     @Test
-    fun `a page loaded over Wi-Fi stays during a short interruption`() {
+    fun aPageLoadedOverWiFiStaysDuringAShortInterruption() {
         assertEquals(wifiUrl, nearbyPageUrl(displayedUrl = wifiUrl))
     }
 
     @Test
-    fun `a device connected over BLE is loaded over BLE`() {
+    fun aDeviceConnectedOverBLEIsLoadedOverBLE() {
         assertEquals(bleUrl, pageUrl(DeviceTransport.BLE, WebsocketStatus.CONNECTED, null))
         assertEquals(bleUrl, pageUrl(DeviceTransport.BLE, WebsocketStatus.CONNECTED, wifiUrl))
     }
 
     @Test
-    fun `a page loaded over BLE stays when the connection is lost`() {
+    fun aPageLoadedOverBLEStaysWhenTheConnectionIsLost() {
         assertEquals(bleUrl, pageUrl(DeviceTransport.BLE, WebsocketStatus.DISCONNECTED, bleUrl))
         assertEquals(bleUrl, pageUrl(DeviceTransport.BLE, WebsocketStatus.CONNECTING, bleUrl))
     }
 
     @Test
-    fun `a page loaded over BLE is replaced when Wi-Fi connects`() {
+    fun aPageLoadedOverBLEIsReplacedWhenWiFiConnects() {
         assertEquals(wifiUrl, pageUrl(DeviceTransport.WIFI, WebsocketStatus.CONNECTED, bleUrl))
     }
 
     @Test
-    fun `opening a device whose BLE connection is lost tries Wi-Fi`() {
+    fun openingADeviceWhoseBLEConnectionIsLostTriesWiFi() {
         assertEquals(wifiUrl, pageUrl(DeviceTransport.BLE, WebsocketStatus.DISCONNECTED, null))
     }
 
     @Test
-    fun `the BLE page of another device doesn't count`() {
+    fun theBLEPageOfAnotherDeviceDoesnTCount() {
         val other = blePageUrl("112233445566")
 
         assertEquals(wifiUrl, pageUrl(DeviceTransport.BLE, WebsocketStatus.DISCONNECTED, other))

@@ -12,6 +12,13 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import ca.cgagnier.wlednativeandroid.WebViewHolder
 import ca.cgagnier.wlednativeandroid.model.Device
+import ca.cgagnier.wlednativeandroid.service.ble.BLE_BRIDGE_NAME
+import ca.cgagnier.wlednativeandroid.service.ble.BLE_BRIDGE_ORIGIN_RULE
+import ca.cgagnier.wlednativeandroid.service.ble.BLE_BRIDGE_SCRIPT
+import ca.cgagnier.wlednativeandroid.service.ble.BLE_UPDATES_REQUEST
+import ca.cgagnier.wlednativeandroid.service.ble.BlePageBridge
+import ca.cgagnier.wlednativeandroid.service.ble.BlePageLoader
+import ca.cgagnier.wlednativeandroid.service.ble.blePageUrl
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch

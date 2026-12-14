@@ -1,8 +1,8 @@
 package ca.cgagnier.wlednativeandroid.service.bleupdate
 
 import ca.cgagnier.wlednativeandroid.model.Device
+import ca.cgagnier.wlednativeandroid.service.ble.BlePageResponse
 import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
-import ca.cgagnier.wlednativeandroid.ui.components.BlePageResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
