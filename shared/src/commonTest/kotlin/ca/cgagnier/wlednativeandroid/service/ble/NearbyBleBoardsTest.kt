@@ -7,6 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -23,6 +24,7 @@ import kotlin.time.Duration.Companion.seconds
 class NearbyBleBoardsTest {
 
     private val advertisements = MutableSharedFlow<BleAdvertisement>()
+    private val startedScans = mutableListOf<Boolean>()
     private val connection = FakeBleConnection(bleId = BLE_ID, answers = mapOf("GET /json/info" to infoMessage()))
     private val savedBoards = mutableMapOf<String, Info>()
     private var pairedIds = setOf<String>()
@@ -42,7 +44,7 @@ class NearbyBleBoardsTest {
     }
 
     private fun TestScope.nearby() = NearbyBleBoards(
-        scanner = { advertisements },
+        scanner = { isFast -> advertisements.onStart { startedScans += isFast } },
         connectionFactory = { _, _ -> connection },
         store = store,
         json = defaultJson,
@@ -63,6 +65,18 @@ class NearbyBleBoardsTest {
     ) {
         advertisements.emit(BleAdvertisement(bleId, name, rssi, macAddress = mac))
         runCurrent()
+    }
+
+    @Test
+    fun onlyTheShortScansAreFast() = runTest {
+        val boards = nearby()
+
+        backgroundScope.launch { boards.watchPairedBoards(flowOf(true)) }
+        runCurrent()
+        backgroundScope.launch { boards.scan(SCAN) }
+        runCurrent()
+
+        assertEquals(listOf(false, true), startedScans)
     }
 
     @Test

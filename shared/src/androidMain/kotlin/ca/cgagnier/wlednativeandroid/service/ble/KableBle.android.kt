@@ -1,14 +1,21 @@
 package ca.cgagnier.wlednativeandroid.service.ble
 
+import android.bluetooth.le.ScanSettings
 import com.juul.kable.AndroidPeripheral
 import com.juul.kable.AndroidPeripheral.Priority
 import com.juul.kable.GattStatusException
 import com.juul.kable.Peripheral
+import com.juul.kable.ScannerBuilder
 import com.juul.kable.toIdentifier
 
 internal actual fun createBlePeripheral(bleId: String): Peripheral = Peripheral(bleId.toIdentifier()) {
     // Renegotiated on every connection; without it the link runs at 23 bytes
     mtu = BleProtocol.PREFERRED_MTU
+}
+
+/** The default listens for half a second every five seconds. */
+internal actual fun ScannerBuilder.setFast() {
+    scanSettings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
 }
 
 internal actual fun Peripheral.setFast(fast: Boolean) {

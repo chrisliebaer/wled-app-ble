@@ -124,6 +124,7 @@ class NearbyBleBoards(
     /**
      * Scans for [duration] (only while BLE is available, see [GatedBleScanner]), adding boards that aren't
      * paired yet and refreshing the signal of those already listed. Several callers may scan at once.
+     * Listens all the time, so that a paired board in use by another phone is noticed soon after the app is opened.
      *
      * When the scan runs its full [duration], each board it didn't see counts a miss, and a board missed by
      * [MISSED_SCANS_BEFORE_REMOVAL] full scans in a row is removed (out of range or switched off): one missed
@@ -133,7 +134,7 @@ class NearbyBleBoards(
     suspend fun scan(duration: Duration = DEFAULT_SCAN_DURATION) {
         val seen = mutableSetOf<String>()
         withTimeoutOrNull(duration) {
-            scanner.scan().collect { advertisement ->
+            scanner.scan(isFast = true).collect { advertisement ->
                 seen += advertisement.bleId
                 onAdvertisement(advertisement)
             }
@@ -152,7 +153,7 @@ class NearbyBleBoards(
      */
     suspend fun watchPairedBoards(isNeeded: Flow<Boolean>) {
         isNeeded.distinctUntilChanged().collectLatest { needed ->
-            if (needed) scanner.scan().collect(::reportPairedBoard)
+            if (needed) scanner.scan(isFast = false).collect(::reportPairedBoard)
         }
     }
 

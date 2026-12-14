@@ -45,8 +45,10 @@ fun interface BleScanner {
     /**
      * Cold flow: scanning runs while it is collected.
      * Emits every advertisement; callers de-duplicate by [BleAdvertisement.bleId].
+     *
+     * @param isFast Listen all the time instead of now and then, which uses more battery (Android; iOS decides itself).
      */
-    fun scan(): Flow<BleAdvertisement>
+    fun scan(isFast: Boolean): Flow<BleAdvertisement>
 }
 
 /**

@@ -634,15 +634,19 @@ class DeviceConnectionManager(
     /**
      * A BLE scan saw the board with [bleId]: its [broadcast] is shown while the device isn't connected, and the
      * device's connection is told ([DeviceConnection.onBleSeenNearby]), also when BLE is preferred to its Wi-Fi.
+     *
+     * @param broadcast Null when only the first of the board's two packets was received. That is ignored: it doesn't
+     *   tell whether another phone is connected to the board.
      */
-    fun onBleSeenNearby(bleId: String, broadcast: BleBroadcast? = null) {
+    fun onBleSeenNearby(bleId: String, broadcast: BleBroadcast?) {
+        if (broadcast == null) return
         val (mac, session) = synchronized(lock) {
             sessions.entries.firstOrNull { it.value.bleId.equals(bleId, ignoreCase = true) }?.toPair()
         } ?: return
         val connection = session.connection
         if (!isWaitingForBle(connection.status.value, connection.link.value, session.preference)) return
-        val isBusy = broadcast != null && broadcasts.onSeen(mac, broadcast, connection.isConnectingOverBle)
-        connection.onBleSeenNearby(isBusy, broadcast?.hasWifi)
+        val isBusy = broadcasts.onSeen(mac, broadcast, connection.isConnectingOverBle)
+        connection.onBleSeenNearby(isBusy, broadcast.hasWifi)
     }
 
     /**

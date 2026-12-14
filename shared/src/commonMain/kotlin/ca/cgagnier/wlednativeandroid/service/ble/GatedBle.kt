@@ -19,10 +19,10 @@ private val logger = Logger.withTag("GatedBle")
 /** Scans only while BLE is [BleAvailability.READY]; stops (without error) as soon as it isn't. */
 class GatedBleScanner(private val scanner: BleScanner, private val availability: Flow<BleAvailability>) : BleScanner {
     @OptIn(ExperimentalCoroutinesApi::class)
-    override fun scan(): Flow<BleAdvertisement> = availability.flatMapLatest { current ->
+    override fun scan(isFast: Boolean): Flow<BleAdvertisement> = availability.flatMapLatest { current ->
         if (current == BleAvailability.READY) {
             // Bluetooth can turn off between the check and the scan
-            scanner.scan().catch { e -> logger.w(e) { "Scan stopped" } }
+            scanner.scan(isFast).catch { e -> logger.w(e) { "Scan stopped" } }
         } else {
             logger.d { "Not scanning: $current" }
             emptyFlow()

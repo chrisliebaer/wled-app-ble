@@ -236,9 +236,19 @@ class DeviceConnectionManagerBleTest {
 
         factory.createdConnections.getValue(ADDRESS).pause()
 
-        manager.onBleSeenNearby(BLE_ID)
+        manager.onBleSeenNearby(BLE_ID, BROADCAST)
 
         assertEquals(1, factory.createdConnections.getValue(ADDRESS).bleSeenNearbyCount)
+    }
+
+    @Test
+    fun aBoardSeenWithoutItsStateIsIgnored() = runTest {
+        val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+        factory.createdConnections.getValue(ADDRESS).pause()
+
+        manager.onBleSeenNearby(BLE_ID, broadcast = null)
+
+        assertEquals(0, factory.createdConnections.getValue(ADDRESS).bleSeenNearbyCount)
     }
 
     /** The device after its board was seen with [broadcast], while it isn't connected. */

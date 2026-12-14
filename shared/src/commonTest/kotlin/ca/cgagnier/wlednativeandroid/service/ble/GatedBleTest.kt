@@ -32,7 +32,7 @@ class GatedBleTest {
     @Test
     fun scanEmitsAdvertisementsWhenReady() = runTest {
         val seen = mutableListOf<BleAdvertisement>()
-        backgroundScope.launch { GatedBleScanner(scanner, availability).scan().toList(seen) }
+        backgroundScope.launch { GatedBleScanner(scanner, availability).scan(isFast = false).toList(seen) }
         runCurrent()
 
         assertEquals(listOf(advertisement), seen)
@@ -41,7 +41,7 @@ class GatedBleTest {
     @Test
     fun scanDoesNotStartWhenNotReady() = runTest {
         availability.value = BleAvailability.NO_PERMISSION
-        backgroundScope.launch { GatedBleScanner(scanner, availability).scan().toList(mutableListOf()) }
+        backgroundScope.launch { GatedBleScanner(scanner, availability).scan(isFast = false).toList(mutableListOf()) }
         runCurrent()
 
         assertEquals(0, scansStarted)
@@ -50,7 +50,7 @@ class GatedBleTest {
     @Test
     fun scanStartsOnceBleBecomesReady() = runTest {
         availability.value = BleAvailability.BLUETOOTH_OFF
-        backgroundScope.launch { GatedBleScanner(scanner, availability).scan().toList(mutableListOf()) }
+        backgroundScope.launch { GatedBleScanner(scanner, availability).scan(isFast = false).toList(mutableListOf()) }
         runCurrent()
 
         availability.value = BleAvailability.READY
@@ -62,7 +62,9 @@ class GatedBleTest {
     @Test
     fun scanFailureDoesNotPropagate() = runTest {
         val failing = BleScanner { flow { throw IllegalStateException("Bluetooth disabled") } }
-        val job = backgroundScope.launch { GatedBleScanner(failing, availability).scan().toList(mutableListOf()) }
+        val job = backgroundScope.launch {
+            GatedBleScanner(failing, availability).scan(isFast = false).toList(mutableListOf())
+        }
         runCurrent()
 
         assertTrue(job.isActive)

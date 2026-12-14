@@ -11,7 +11,7 @@ import kotlin.time.Duration.Companion.seconds
 /** Reads a board's broadcast once, e.g. for a widget while the app isn't open. */
 class BleBroadcastReader(scanner: BleScanner, private val availability: Flow<BleAvailability>, scope: CoroutineScope) {
     /** One scan for all readers: Android blocks apps that start scans too often. */
-    private val advertisements = scanner.scan().shareIn(scope, SharingStarted.WhileSubscribed())
+    private val advertisements = scanner.scan(isFast = false).shareIn(scope, SharingStarted.WhileSubscribed())
 
     /** @return null when the board with [bleId] isn't heard within [LISTEN_TIME], or BLE can't be used now. */
     suspend fun read(bleId: String): BleBroadcast? = withTimeoutOrNull(LISTEN_TIME) {

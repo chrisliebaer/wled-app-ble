@@ -3,6 +3,7 @@ package ca.cgagnier.wlednativeandroid.service.ble
 import com.juul.kable.ExperimentalKableApi
 import com.juul.kable.Peripheral
 import com.juul.kable.Scanner
+import com.juul.kable.ScannerBuilder
 import com.juul.kable.State
 import com.juul.kable.WriteType
 import com.juul.kable.characteristicOf
@@ -19,6 +20,9 @@ import kotlin.uuid.Uuid
  */
 internal expect fun createBlePeripheral(bleId: String): Peripheral
 
+/** See [BleScanner.scan]. */
+internal expect fun ScannerBuilder.setFast()
+
 /** See [BleLink.setFast]. */
 internal expect fun Peripheral.setFast(fast: Boolean)
 
@@ -29,7 +33,8 @@ internal expect fun Throwable.isBleAuthFailure(): Boolean
 class KableBleScanner : BleScanner {
     private val serviceUuid = Uuid.parse(BleProtocol.SERVICE_UUID)
 
-    override fun scan(): Flow<BleAdvertisement> = Scanner {
+    override fun scan(isFast: Boolean): Flow<BleAdvertisement> = Scanner {
+        if (isFast) setFast()
         filters {
             match { services = listOf(serviceUuid) }
         }
