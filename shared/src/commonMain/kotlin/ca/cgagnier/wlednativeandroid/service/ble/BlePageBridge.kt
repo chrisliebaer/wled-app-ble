@@ -1,6 +1,7 @@
 package ca.cgagnier.wlednativeandroid.service.ble
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -224,6 +225,16 @@ class BlePageBridge {
             put("body", response.body.decodeToString())
         }.toString()
         return Reply(text, path, response.status, response.body.size)
+    }
+
+    /**
+     * Everything the app sends to the script after [message]: the board's updates (endless) for [BLE_UPDATES_REQUEST],
+     * otherwise the reply, and before it the progress of a firmware update.
+     */
+    fun messages(message: String, loader: BlePageLoader?): Flow<String> = if (message == BLE_UPDATES_REQUEST) {
+        updates(loader)
+    } else {
+        channelFlow { send(answer(message, loader) { trySend(it) }.text) }
     }
 
     /** The board's updates for the page, after [BLE_UPDATES_REQUEST]: what it would send over its WebSocket. */

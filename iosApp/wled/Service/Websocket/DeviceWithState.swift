@@ -65,6 +65,18 @@ final class DeviceWithState: Identifiable {
         return !(availableUpdateVersion ?? "").isEmpty
     }
 
+    /// The shared representation, for `:shared`'s functions.
+    var shared: Shared.DeviceWithState {
+        Shared.DeviceWithState(
+            device: device,
+            stateInfo: stateInfo,
+            websocketStatus: websocketStatus,
+            updateVersionTag: availableUpdateVersion,
+            link: link,
+            broadcast: broadcast
+        )
+    }
+
     // MARK: - Helper Functions
 
     /**

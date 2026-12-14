@@ -121,6 +121,11 @@ final class AppDatabase: Sendable {
     }
 
     #if !WIDGET_EXTENSION
+    /// The page of a device while it is reached over BLE.
+    func bleDevicePage(macAddress: String) -> BleDevicePage {
+        koinContainer.bleDevicePage(macAddress: macAddress)
+    }
+
     /// Refreshes available GitHub releases for all repositories used by known devices,
     /// throttled to at most once every 24 hours.
     func refreshVersionsIfNeeded() async {
@@ -188,6 +193,8 @@ extension NearbyBleBoards: @retroactive @unchecked Sendable {}
 extension NearbyBleBoard: @retroactive @unchecked Sendable {}
 extension BlePairingResult: @retroactive @unchecked Sendable {}
 extension BleScanRound: @retroactive @unchecked Sendable {}
+extension BleDevicePage: @retroactive @unchecked Sendable {}
+extension BlePageResponse: @retroactive @unchecked Sendable {}
 extension SoundSyncDeviceConfig: @retroactive @unchecked Sendable {}
 extension SoundSyncUnicastTarget: @retroactive @unchecked Sendable {}
 extension Shared.DeviceWithState: @retroactive @unchecked Sendable {}

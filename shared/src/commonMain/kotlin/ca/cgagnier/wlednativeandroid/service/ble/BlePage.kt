@@ -5,15 +5,20 @@ import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 
 /**
- * Host name ending of device pages loaded over BLE: `http://<mac>.wled-ble.invalid/`; only the app's web view answers
- * it. An `http` address, because the page's `fetch()` calls refuse other schemes before the
- * app is asked; `.invalid` never resolves (RFC 6761), so a request the app doesn't answer fails instead of leaving
- * the phone.
+ * Host name ending of device pages loaded over BLE: `<scheme>://<mac>.wled-ble.invalid/`; only the app's web view
+ * answers it. `.invalid` never resolves (RFC 6761), so a request the app doesn't answer fails instead of leaving the
+ * phone.
  */
 const val BLE_PAGE_HOST_SUFFIX = ".wled-ble.invalid"
 
+/**
+ * Scheme of the pages loaded over BLE. Android: `http`, because the page's `fetch()` calls refuse other schemes before
+ * the app is asked. iOS: an own one, because the app can't answer `http` requests of its web view.
+ */
+expect val BLE_PAGE_SCHEME: String
+
 /** The page address of a device reached over BLE. */
-fun blePageUrl(macAddress: String): String = "http://${macAddress.lowercase()}$BLE_PAGE_HOST_SUFFIX/"
+fun blePageUrl(macAddress: String): String = "$BLE_PAGE_SCHEME://${macAddress.lowercase()}$BLE_PAGE_HOST_SUFFIX/"
 
 /** Whether a request's host belongs to a page loaded over BLE ([blePageUrl]). */
 fun isBlePageHost(host: String?): Boolean = host?.endsWith(BLE_PAGE_HOST_SUFFIX, ignoreCase = true) == true

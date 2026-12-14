@@ -4,6 +4,8 @@ import SwiftUI
 struct WebView: UIViewRepresentable {
 
     var url: URL?
+    /// Answers the page's requests while `url` is an address over BLE.
+    var blePage: (any BlePageSource)?
     @Binding var reload: Bool
     @Binding var isError: Bool
     @Binding var isLoading: Bool
@@ -11,7 +13,9 @@ struct WebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         print("WebView makeUIView")
-        let webView = WKWebView()
+        let configuration = WKWebViewConfiguration()
+        context.coordinator.blePages.add(to: configuration)
+        let webView = WKWebView(frame: .zero, configuration: configuration)
 
         webView.customUserAgent = "wled-native/1"
         webView.isOpaque = false
@@ -24,6 +28,7 @@ struct WebView: UIViewRepresentable {
     func updateUIView(_ webView: WKWebView, context: Context) {
         print("WebView updateUIView, current url: \(url, default: "[unknown]")")
         context.coordinator.parent = self
+        context.coordinator.blePages.source = blePage
         webView.underPageBackgroundColor = .systemBackground
 
         if let url = self.url, url != context.coordinator.lastLoadedUrl {
@@ -49,6 +54,10 @@ struct WebView: UIViewRepresentable {
         }
     }
 
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        coordinator.blePages.close()
+    }
+
     func onDownloadCompleted(_ filePathDestination: URL) {
         downloadCompleted(filePathDestination)
     }
@@ -61,6 +70,7 @@ struct WebView: UIViewRepresentable {
 
         var parent: WebView
         var lastLoadedUrl: URL?
+        let blePages = BlePageHandler()
         private var filePathDestination: URL?
 
         init(_ parent: WebView) {
@@ -99,7 +109,10 @@ struct WebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, preferences: WKWebpagePreferences, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
-            if navigationAction.shouldPerformDownload {
+            if navigationAction.shouldPerformDownload, let url = navigationAction.request.url, url.isBlePage {
+                decisionHandler(.cancel, preferences)
+                downloadOverBle(url)
+            } else if navigationAction.shouldPerformDownload {
                 decisionHandler(.download, preferences)
             } else {
                 decisionHandler(.allow, preferences)
@@ -107,7 +120,11 @@ struct WebView: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
-            if navigationResponse.canShowMIMEType {
+            let response = navigationResponse.response
+            if let url = response.url, url.isBlePage, response.isAttachment || !navigationResponse.canShowMIMEType {
+                decisionHandler(.cancel)
+                downloadOverBle(url)
+            } else if navigationResponse.canShowMIMEType {
                 decisionHandler(.allow)
             } else {
                 decisionHandler(.download)
@@ -135,7 +152,11 @@ struct WebView: UIViewRepresentable {
 
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             if navigationAction.targetFrame == nil, let url = navigationAction.request.url {
-                UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                if url.isBlePage {
+                    webView.load(navigationAction.request) // Only this web view can load it
+                } else {
+                    UIApplication.shared.open(url, options: [:], completionHandler: nil)
+                }
             }
 
             return nil
@@ -147,6 +168,23 @@ struct WebView: UIViewRepresentable {
             }
             parent.onDownloadCompleted(filePathDestination)
             cleanUp()
+        }
+
+        /// `WKDownload` loads from the network only, so the app fetches and saves files of a page over BLE itself.
+        private func downloadOverBle(_ url: URL) {
+            Task {
+                guard let file = await blePages.file(at: url),
+                      let destination = getDownloadPath(file.name as NSString) else {
+                    print("Failed to download over BLE")
+                    return
+                }
+                do {
+                    try file.content.write(to: destination)
+                    parent.onDownloadCompleted(destination)
+                } catch {
+                    print("Failed to save the download: \(error)")
+                }
+            }
         }
 
         private func getDownloadPath(_ suggestedFilename: NSString, _ counter: Int = 0) -> URL? {

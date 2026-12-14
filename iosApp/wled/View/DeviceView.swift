@@ -26,12 +26,15 @@ struct DeviceView: View {
     @State var shouldWebViewRefresh = false
     @State private var isWebViewError = false
     @State private var isWebViewLoading = false
+    /// The address loaded now: the page stays when the connection is lost (see `devicePageUrl` in `:shared`).
+    @State private var displayedPageUrl: String?
 
     var body: some View {
         ZStack {
             if renderWebView {
                 WebView(
-                    url: getDeviceAddress(),
+                    url: URL(string: pageUrl),
+                    blePage: database.bleDevicePage(macAddress: device.id),
                     reload: $shouldWebViewRefresh,
                     isError: $isWebViewError,
                     isLoading: $isWebViewLoading
@@ -94,8 +97,9 @@ struct DeviceView: View {
                 .id("\(device.id):\(repositoryId):\(tagName)")
             }
         }
-        .onChange(of: device.device.address) {
+        .onChange(of: pageUrl, initial: true) {
             isWebViewError = false
+            displayedPageUrl = pageUrl
         }
         .toolbar { toolbar }
     }
@@ -120,12 +124,9 @@ struct DeviceView: View {
         shouldWebViewRefresh = true
     }
 
-    func getDeviceAddress() -> URL? {
-        let deviceAddress = device.device.address
-        guard let url = URL(string: "http://\(deviceAddress)") else {
-            return nil
-        }
-        return url
+    /// The device's Wi-Fi address, or its page over BLE.
+    private var pageUrl: String {
+        BlePageKt.devicePageUrl(device: device.device, state: device.shared, displayedUrl: displayedPageUrl)
     }
 
     func getToolbarBadgeCount() -> Int {

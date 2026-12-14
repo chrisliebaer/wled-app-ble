@@ -312,6 +312,9 @@ struct DeviceListView: View {
             NavigationStack(path: navigation.detailPathBinding) {
                 DeviceView(device: device, database: database)
             }
+            .task(id: device.id) {
+                _ = try? await database.deviceConnectionManager.keepBleConnected(macAddress: device.id)
+            }
         } else {
             ContentUnavailableView {
                 VStack(spacing: 12) {

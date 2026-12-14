@@ -81,6 +81,24 @@ class BlePageBridgeTest {
     }
 
     @Test
+    fun theMessagesAfterAnUpdateAreItsProgressAndTheReply() = runTest {
+        val request = """{"id":1,"path":"/update?skipValidation=","data":"aGVsbG8="}"""
+
+        val messages = BlePageBridge().messages(request, loader).toList()
+
+        assertEquals(listOf("progress", "id"), messages.map { Json.parseToJsonElement(it).jsonObject.keys.first() })
+    }
+
+    @Test
+    fun theMessagesAfterAnUpdatesRequestAreTheBoardSUpdates() = runTest {
+        val updates = flowOf(BleMessage(BleProtocol.STATUS_OK, """{"state":{}}""".encodeToByteArray()))
+
+        val messages = BlePageBridge().messages(BLE_UPDATES_REQUEST, BlePageLoader(client, "aabbccddeeff", updates))
+
+        assertEquals(listOf("""{"update":"{\"state\":{}}"}"""), messages.toList())
+    }
+
+    @Test
     fun withoutALoaderThereAreNoUpdates() = runTest {
         assertEquals(emptyList<String>(), BlePageBridge().updates(null).toList())
     }

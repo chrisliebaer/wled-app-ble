@@ -100,7 +100,7 @@ class BlePageLoader(
         body: ByteArray? = null,
         onProgress: (Int) -> Unit = {},
     ): BlePageResponse = try {
-        val response = client.request(blePageUrl(mac).removeSuffix("/") + path) {
+        val response = client.request("http://$mac$BLE_PAGE_HOST_SUFFIX$path") {
             this.method = method
             attributes.put(BleHttpEngine.DEVICE_MAC, mac)
             attributes.put(BleHttpEngine.ON_PROGRESS, onProgress)

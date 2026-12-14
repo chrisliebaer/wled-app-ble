@@ -161,7 +161,7 @@ class BlePageLoaderTest {
 
     @Test
     fun thePageAddressUsesTheMACAddressInLowerCase() {
-        assertEquals("http://aabbccddeeff.wled-ble.invalid/", blePageUrl("AABBCCDDEEFF"))
+        assertEquals("$BLE_PAGE_SCHEME://aabbccddeeff.wled-ble.invalid/", blePageUrl("AABBCCDDEEFF"))
     }
 
     @Test
