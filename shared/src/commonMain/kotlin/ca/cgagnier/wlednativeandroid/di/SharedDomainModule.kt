@@ -1,10 +1,12 @@
 package ca.cgagnier.wlednativeandroid.di
 
 import ca.cgagnier.wlednativeandroid.domain.AddressValidator
+import ca.cgagnier.wlednativeandroid.repository.UserPreferencesRepository
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
 import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_CLIENT
 import ca.cgagnier.wlednativeandroid.service.ble.BLE_HTTP_TIMEOUT
+import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcastReader
 import ca.cgagnier.wlednativeandroid.service.ble.BleStateSender
 import ca.cgagnier.wlednativeandroid.service.ble.DevicePairedBleBoardStore
 import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
@@ -16,6 +18,7 @@ import ca.cgagnier.wlednativeandroid.service.update.DeviceUpdateManager
 import ca.cgagnier.wlednativeandroid.service.update.ReleaseService
 import ca.cgagnier.wlednativeandroid.service.update.UpdateTagResolver
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.singleOf
@@ -56,11 +59,22 @@ internal val sharedDomainModule: Module
                 backgroundDispatcher = get(DEFAULT_DISPATCHER),
                 ioDispatcher = get(IO_DISPATCHER),
                 config = get(),
+                connectionPreference = get<UserPreferencesRepository>().activeConnectionPreference,
             )
         } onClose {
             it?.destroy()
         }
-        singleOf(::BleStateSender)
+        single {
+            val preferences = get<UserPreferencesRepository>()
+            BleStateSender(
+                connectionManager = get(),
+                connectionFactory = get(),
+                json = get(),
+                scope = get(),
+                readBroadcast = get<BleBroadcastReader>()::read,
+                connectionPreference = { preferences.activeConnectionPreference.first() },
+            )
+        }
         single(BLE_HTTP_CLIENT) {
             val connectionManager = get<DeviceConnectionManager>()
             bleHttpClient { mac, data, onProgress ->

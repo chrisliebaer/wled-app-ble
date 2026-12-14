@@ -94,6 +94,7 @@ struct DeviceListView: View {
                             holidayThemeOverride: $viewModel.holidayThemeOverride,
                             soundSyncBetaEnabled: $viewModel.soundSyncBetaEnabled,
                             bluetoothEnabled: bluetoothAuthorization.settingBinding($viewModel.bluetoothEnabled),
+                            connectionPreference: $viewModel.connectionPreference,
                             isBluetoothDenied: bluetoothAuthorization.isDenied,
                             onOpenAppSettings: { viewModel.openSettings() },
                             onShowChangelog: {

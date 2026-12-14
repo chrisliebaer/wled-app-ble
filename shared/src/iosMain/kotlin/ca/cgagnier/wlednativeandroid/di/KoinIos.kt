@@ -38,6 +38,7 @@ import ca.cgagnier.wlednativeandroid.service.update.ReleaseService
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnectionFactory
 import ca.cgagnier.wlednativeandroid.service.websocket.NoOpDeviceConnectionFactory
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.flow.first
 import okio.FileSystem
 import okio.Path
 import okio.Path.Companion.toPath
@@ -110,6 +111,7 @@ class KoinContainer private constructor(
             sendOverWifi = overWifi,
             readBroadcast = { koin.get<BleBroadcastReader>().read(it) },
             sendOverBle = { device, patch -> koin.get<BleStateSender>().send(device, patch) },
+            connectionPreference = { userPreferencesRepository.activeConnectionPreference.first() },
         )
     }
 

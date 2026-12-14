@@ -51,6 +51,6 @@ internal class BleUsers(
     }
 }
 
-/** Keeps the device reachable over BLE until cancelled, e.g. while its page is open. Wi-Fi is still preferred. */
+/** Keeps the device reachable over BLE until cancelled, e.g. while its page is open. */
 suspend fun DeviceConnectionManager.keepBleConnected(macAddress: String): Nothing =
     bleUsers.use(macAddress) { awaitCancellation() }

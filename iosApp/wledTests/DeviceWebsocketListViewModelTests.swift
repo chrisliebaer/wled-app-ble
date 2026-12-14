@@ -283,6 +283,7 @@ struct DeviceWebsocketListViewModelTests {
         viewModel.autoDiscovery = false
         viewModel.soundSyncBetaEnabled = true
         viewModel.bluetoothEnabled = true
+        viewModel.connectionPreference = .bluetoothOnly
 
         try await waitUntil {
             let preferences = database.userPreferencesRepository
@@ -292,12 +293,14 @@ struct DeviceWebsocketListViewModelTests {
             let autoDiscovery = await preferences.autoDiscovery.firstValue()?.boolValue
             let soundSyncBeta = await preferences.soundSyncBetaEnabled.firstValue()?.boolValue
             let bluetooth = await preferences.bluetoothEnabled.firstValue()?.boolValue
+            let connection = await preferences.connectionPreference.firstValue()
             return showHidden == true
                 && showOfflineLast == false
                 && currentTheme == .dark
                 && autoDiscovery == false
                 && soundSyncBeta == true
                 && bluetooth == true
+                && connection == .bluetoothOnly
         }
 
         #expect(viewModel.visibleDevices.map(\.device.displayName) == ["Hidden Device"])

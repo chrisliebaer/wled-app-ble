@@ -30,7 +30,8 @@ struct WledDeviceWidgetTimelineProviderTests {
     private func insertDevice(
         mac: String? = nil,
         customName: String = "Office Lamp",
-        isHidden: Bool = false
+        isHidden: Bool = false,
+        bleId: String? = nil
     ) async throws -> Device {
         await database.waitUntilReady()
         let device = Device(
@@ -77,6 +78,32 @@ struct WledDeviceWidgetTimelineProviderTests {
         )
 
         #expect(data == nil)
+    }
+
+    @Test func withBluetoothOnlyAPairedDeviceKeepsItsLastState() async throws {
+        let device = try await insertDevice(bleId: "9C:13:9E:BA:75:02")
+        stubOnlineState(isOn: false)
+        snapshotStore.isBluetoothOnly = true
+        snapshotStore.save(
+            WledWidgetData(
+                macAddress: mac,
+                address: host,
+                name: "Office Lamp",
+                isOn: true,
+                isOnline: true,
+                color: -1,
+                lastUpdated: 0
+            ),
+            reloadTimelines: false
+        )
+
+        let data = await provider.resolveWidgetData(
+            for: SelectWledDeviceWidgetIntent(device: WledDeviceEntity(device: device)),
+            preferCachedOnly: false,
+            now: now
+        )
+
+        #expect(data?.isOn == true)
     }
 
     @Test func resolveWidgetDataReturnsFreshCachedSnapshotWithoutNetworkCall() async throws {

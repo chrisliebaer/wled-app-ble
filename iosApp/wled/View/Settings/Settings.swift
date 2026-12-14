@@ -17,6 +17,7 @@ struct Settings: View {
     @Binding var holidayThemeOverride: HolidayTheme?
     @Binding var soundSyncBetaEnabled: Bool
     @Binding var bluetoothEnabled: Bool
+    @Binding var connectionPreference: ConnectionPreference
     /// Bluetooth access was refused; only the Settings app can change it.
     var isBluetoothDenied: Bool = false
     var onOpenAppSettings: (() -> Void)?
@@ -54,28 +55,6 @@ struct Settings: View {
                     Text("When disabled, pull down on the device list to scan manually.")
                 }
 
-                Section {
-                    Toggle(isOn: $bluetoothEnabled) {
-                        Label("Enable Bluetooth (BLE)", systemImage: "dot.radiowaves.left.and.right")
-                    }
-
-                    if isBluetoothDenied, let onOpenAppSettings {
-                        Button {
-                            onOpenAppSettings()
-                        } label: {
-                            Label("Open Settings", systemImage: "gear")
-                        }
-                    }
-                } header: {
-                    Text("Bluetooth")
-                } footer: {
-                    if isBluetoothDenied {
-                        Text("Bluetooth access denied. Allow it in the Settings app to use this feature.")
-                    } else {
-                        Text("Control devices over Bluetooth when they can't be reached over Wi-Fi.")
-                    }
-                }
-
                 Section("Theme") {
                     Picker("Theme", selection: $theme) {
                         ForEach(ThemeSettings.allCases) { option in
@@ -110,10 +89,41 @@ struct Settings: View {
                     Toggle(isOn: $soundSyncBetaEnabled) {
                         Label("Sound Sync (Beta)", systemImage: "waveform")
                     }
+
+                    Toggle(isOn: $bluetoothEnabled) {
+                        Label("Enable Bluetooth (BLE)", systemImage: "dot.radiowaves.left.and.right")
+                    }
+
+                    if bluetoothEnabled {
+                        Picker("Connection", selection: $connectionPreference) {
+                            Text("Prefer Wi-Fi").tag(ConnectionPreference.preferWifi)
+                            Text("Prefer Bluetooth").tag(ConnectionPreference.preferBluetooth)
+                            Text("Bluetooth Only").tag(ConnectionPreference.bluetoothOnly)
+                        }
+                    }
+
+                    if isBluetoothDenied, let onOpenAppSettings {
+                        Button {
+                            onOpenAppSettings()
+                        } label: {
+                            Label("Open Settings", systemImage: "gear")
+                        }
+                    }
                 } header: {
                     Text("Beta Features")
                 } footer: {
-                    Text("Activate the sound sync beta to try this feature early.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Activate the sound sync beta to try this feature early.")
+                        if isBluetoothDenied {
+                            Text("Bluetooth access denied. Allow it in the Settings app to use this feature.")
+                        } else if bluetoothEnabled && connectionPreference == .bluetoothOnly {
+                            Text("Devices paired over Bluetooth never use Wi-Fi.")
+                        } else if bluetoothEnabled && connectionPreference == .preferBluetooth {
+                            Text("Use Wi-Fi only when a paired device can't be reached over Bluetooth.")
+                        } else {
+                            Text("Control devices over Bluetooth when they can't be reached over Wi-Fi.")
+                        }
+                    }
                 }
 
                 Section {
@@ -148,6 +158,7 @@ struct Settings: View {
 
             }
             .animation(.default, value: holidayThemesEnabled)
+            .animation(.default, value: bluetoothEnabled)
             .holidayFormSurface()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -172,6 +183,7 @@ struct Settings: View {
         holidayThemesEnabled: .constant(true),
         holidayThemeOverride: .constant(nil),
         soundSyncBetaEnabled: .constant(false),
-        bluetoothEnabled: .constant(false)
+        bluetoothEnabled: .constant(false),
+        connectionPreference: .constant(.preferWifi)
     )
 }

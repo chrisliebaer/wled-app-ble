@@ -9,6 +9,7 @@ import ca.cgagnier.wlednativeandroid.domain.DeepLinkHandler
 import ca.cgagnier.wlednativeandroid.repository.DevicesDatabase
 import ca.cgagnier.wlednativeandroid.repository.USER_PREFERENCES_DATA_STORE_FILE_NAME
 import ca.cgagnier.wlednativeandroid.repository.UserPreferences
+import ca.cgagnier.wlednativeandroid.repository.UserPreferencesRepository
 import ca.cgagnier.wlednativeandroid.repository.createUserPreferencesDataStore
 import ca.cgagnier.wlednativeandroid.repository.getDatabase
 import ca.cgagnier.wlednativeandroid.repository.migrations.LegacyProtoToKotlinxPreferencesMigration
@@ -18,6 +19,7 @@ import ca.cgagnier.wlednativeandroid.service.AndroidNetworkConnectivityManager
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManagerConfig
 import ca.cgagnier.wlednativeandroid.service.DeviceDiscovery
 import ca.cgagnier.wlednativeandroid.service.DeviceFirstContactService
+import ca.cgagnier.wlednativeandroid.service.DeviceStateRequest
 import ca.cgagnier.wlednativeandroid.service.NetworkConnectivityManager
 import ca.cgagnier.wlednativeandroid.service.WidgetStateSync
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
@@ -42,6 +44,7 @@ import ca.cgagnier.wlednativeandroid.ui.soundsync.SoundSyncViewModel
 import ca.cgagnier.wlednativeandroid.ui.theme.ThemeViewModel
 import ca.cgagnier.wlednativeandroid.widget.WledWidgetManager
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.flow.first
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toPath
@@ -117,7 +120,19 @@ val appModule: Module = module {
     singleOf(::DeepLinkHandler)
     singleOf(::ChangelogProvider)
     single {
-        WledWidgetManager(get(), get(), get<BleBroadcastReader>()::read, get<BleStateSender>()::send)
+        val preferences: UserPreferencesRepository = get()
+        WledWidgetManager(get(), get(), get<BleBroadcastReader>()::read, get<BleStateSender>()::send) {
+            preferences.activeConnectionPreference.first()
+        }
+    }
+    single {
+        val preferences: UserPreferencesRepository = get()
+        DeviceStateRequest(
+            sendOverWifi = DeviceStateRequest.overWifi(get()),
+            readBroadcast = get<BleBroadcastReader>()::read,
+            sendOverBle = get<BleStateSender>()::send,
+            connectionPreference = { preferences.activeConnectionPreference.first() },
+        )
     }
     single {
         val context = androidContext()

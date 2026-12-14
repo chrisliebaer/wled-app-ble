@@ -21,6 +21,13 @@ class UserPreferencesRepository(private val dataStore: DataStore<UserPreferences
     val showOfflineDevicesLast: Flow<Boolean> = dataStore.data.map { it.showOfflineLast }.distinctUntilChanged()
     val showHiddenDevices: Flow<Boolean> = dataStore.data.map { it.showHiddenDevices }.distinctUntilChanged()
     val bluetoothEnabled: Flow<Boolean> = dataStore.data.map { it.bluetoothEnabled }.distinctUntilChanged()
+    val connectionPreference: Flow<ConnectionPreference> =
+        dataStore.data.map { it.connectionPreference }.distinctUntilChanged()
+
+    /** The [connectionPreference] to follow: it only counts while Bluetooth is enabled. */
+    val activeConnectionPreference: Flow<ConnectionPreference> = dataStore.data.map {
+        if (it.bluetoothEnabled) it.connectionPreference else ConnectionPreference.PreferWifi
+    }.distinctUntilChanged()
     val lastUpdateCheckDate: Flow<Long> = dataStore.data.map { it.lastUpdateCheckDate }.distinctUntilChanged()
     val lastChangelogVersionSeen: Flow<String> = dataStore.data.map {
         it.lastChangelogVersionSeen
@@ -101,6 +108,16 @@ class UserPreferencesRepository(private val dataStore: DataStore<UserPreferences
         dataStore.updateData {
             it.copy(
                 bluetoothEnabled = enabled,
+                dateLastWritten = currentTimeMillis(),
+            )
+        }
+    }
+
+    suspend fun updateConnectionPreference(preference: ConnectionPreference) {
+        logger.d { "updateConnectionPreference" }
+        dataStore.updateData {
+            it.copy(
+                connectionPreference = preference,
                 dateLastWritten = currentTimeMillis(),
             )
         }

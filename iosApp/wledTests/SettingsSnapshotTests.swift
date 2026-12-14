@@ -25,12 +25,17 @@ struct SettingsSnapshotTests {
         )
     }
 
+    @Test func testSettingsBluetoothOnlySnapshot() {
+        assertSettingsSnapshot(style: .light, bluetoothEnabled: true)
+    }
+
     // MARK: - Helpers
 
     private func assertSettingsSnapshot(
         style: UIUserInterfaceStyle,
         holidayTheme: HolidayTheme? = nil,
         holidayThemeOverride: HolidayTheme? = nil,
+        bluetoothEnabled: Bool = false,
         fileID: StaticString = #fileID,
         file: StaticString = #filePath,
         testName: String = #function,
@@ -45,7 +50,8 @@ struct SettingsSnapshotTests {
             holidayThemesEnabled: .constant(true),
             holidayThemeOverride: .constant(holidayThemeOverride),
             soundSyncBetaEnabled: .constant(false),
-            bluetoothEnabled: .constant(false),
+            bluetoothEnabled: .constant(bluetoothEnabled),
+            connectionPreference: .constant(.bluetoothOnly),
             onShowChangelog: {},
             appVersion: "7.2.0",
             buildNumber: "100",

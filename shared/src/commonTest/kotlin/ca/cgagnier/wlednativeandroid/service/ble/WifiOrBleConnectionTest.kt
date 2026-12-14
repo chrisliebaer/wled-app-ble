@@ -2,6 +2,7 @@ package ca.cgagnier.wlednativeandroid.service.ble
 
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.service.api.defaultJson
 import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnection
@@ -79,7 +80,7 @@ class WifiOrBleConnectionTest {
 
     private val madeWifi = mutableListOf<String>()
     private fun factory() = WifiOrBleConnectionFactory(
-        wifi = { address, _, _ ->
+        wifi = { address, _, _, _ ->
             madeWifi += address
             wifi
         },
@@ -87,19 +88,37 @@ class WifiOrBleConnectionTest {
         json = defaultJson,
     )
 
+    private fun TestScope.create(
+        address: String,
+        bleId: String?,
+        preference: ConnectionPreference = ConnectionPreference.PreferWifi,
+    ) = factory().createConnection(address, bleId, backgroundScope, preference)
+
     @Test
     fun withoutABleIdTheFactoryMakesTheWifiConnection() = runTest {
-        assertSame(wifi, factory().createConnection("192.168.1.50", null, backgroundScope))
+        assertSame(
+            wifi,
+            create("192.168.1.50", null),
+        )
     }
 
     @Test
     fun withABleIdTheFactoryMakesAWifiOrBleConnection() = runTest {
-        assertIs<WifiOrBleConnection>(factory().createConnection("192.168.1.50", BLE_ID, backgroundScope))
+        assertIs<WifiOrBleConnection>(
+            create("192.168.1.50", BLE_ID),
+        )
     }
 
     @Test
     fun withoutAnAddressTheFactoryMakesNoWifiConnection() = runTest {
-        factory().createConnection("", BLE_ID, backgroundScope)
+        create("", BLE_ID)
+
+        assertEquals(emptyList(), madeWifi)
+    }
+
+    @Test
+    fun withBluetoothOnlyTheFactoryMakesNoWifiConnection() = runTest {
+        create("192.168.1.50", BLE_ID, ConnectionPreference.BluetoothOnly)
 
         assertEquals(emptyList(), madeWifi)
     }

@@ -22,7 +22,8 @@
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": true,
   "holidayThemeOverride": null,
-  "bluetoothEnabled": false
+  "bluetoothEnabled": false,
+  "connectionPreference": "PreferWifi"
 }
 ╔═ migrate_withV0LegacyProto_setsExpectedDefaultsAndResetsDataSharingFlags ═╗
 {
@@ -48,6 +49,7 @@
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": true,
   "holidayThemeOverride": null,
-  "bluetoothEnabled": false
+  "bluetoothEnabled": false,
+  "connectionPreference": "PreferWifi"
 }
 ╔═ [end of file] ═╗

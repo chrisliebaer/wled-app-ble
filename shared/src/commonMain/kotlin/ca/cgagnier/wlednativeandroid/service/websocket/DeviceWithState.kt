@@ -5,6 +5,7 @@ import ca.cgagnier.wlednativeandroid.model.DEFAULT_WLED_AP_IP
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
 
 /**
@@ -19,6 +20,7 @@ import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
  * @property updateVersionTag The newer release tag available for this device, or null if up to date.
  * @property link How the device is reached (Wi-Fi or BLE, BLE signal, re-pairing needed).
  * @property broadcast What the board last sent to all phones nearby, while it isn't connected but in range.
+ * @property connectionPreference Whether the device is reached over Wi-Fi or BLE first, or over BLE only.
  */
 data class DeviceWithState(
     val device: Device,
@@ -27,6 +29,7 @@ data class DeviceWithState(
     val updateVersionTag: String? = null,
     val link: ConnectionLink = ConnectionLink(),
     val broadcast: BleBroadcast? = null,
+    val connectionPreference: ConnectionPreference = ConnectionPreference.PreferWifi,
 ) {
     /** For Swift, which doesn't get Kotlin's default arguments: a device reached over Wi-Fi. */
     constructor(

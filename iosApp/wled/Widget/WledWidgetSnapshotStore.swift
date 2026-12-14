@@ -11,6 +11,7 @@ struct WledWidgetSnapshotStore: Sendable {
     static let appGroupId = "group.ca.cgagnier.wled-native"
     static let widgetKind = "ca.cgagnier.wled-native.device-widget"
     private static let keyPrefix = "wled_widget_snapshot_"
+    private static let bluetoothOnlyKey = "wled_widget_bluetooth_only"
 
     static let shared = WledWidgetSnapshotStore()
 
@@ -25,6 +26,13 @@ struct WledWidgetSnapshotStore: Sendable {
     ) {
         self.userDefaults = userDefaults
         self.onReloadTimelines = onReloadTimelines
+    }
+
+    /// Whether paired devices may not use Wi-Fi. The widget extension can't read the app's preferences, so the app
+    /// keeps a copy here.
+    var isBluetoothOnly: Bool {
+        get { userDefaults?.bool(forKey: Self.bluetoothOnlyKey) ?? false }
+        nonmutating set { userDefaults?.set(newValue, forKey: Self.bluetoothOnlyKey) }
     }
 
     func load(macAddress: String) -> WledWidgetData? {

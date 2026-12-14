@@ -32,4 +32,5 @@ data class UserPreferences(
     val holidayThemesEnabled: Boolean = true,
     val holidayThemeOverride: HolidayTheme? = null,
     val bluetoothEnabled: Boolean = false,
+    val connectionPreference: ConnectionPreference = ConnectionPreference.PreferWifi,
 )

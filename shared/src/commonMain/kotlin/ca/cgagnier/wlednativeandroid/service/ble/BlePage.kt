@@ -1,6 +1,7 @@
 package ca.cgagnier.wlednativeandroid.service.ble
 
 import ca.cgagnier.wlednativeandroid.model.Device
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 
@@ -25,7 +26,8 @@ fun isBlePageHost(host: String?): Boolean = host?.endsWith(BLE_PAGE_HOST_SUFFIX,
 
 /**
  * The address to load for [device]: [blePageUrl] while it is reached over BLE, otherwise its Wi-Fi address.
- * Changes when the device's connection switches between Wi-Fi and BLE.
+ * Changes when the device's connection switches between Wi-Fi and BLE. Always [blePageUrl]
+ * with [ConnectionPreference.BluetoothOnly].
  *
  * @param displayedUrl The address loaded now, if any: the device's page stays when the connection is lost.
  */
@@ -34,9 +36,17 @@ fun devicePageUrl(device: Device, state: DeviceWithState?, displayedUrl: String?
     val wifiUrl = device.getDeviceUrl()
     val isOverBle = when {
         state == null -> false
+
+        state.connectionPreference == ConnectionPreference.BluetoothOnly -> true
+
         state.isOnline -> state.link.transport == DeviceTransport.BLE
+
         displayedUrl == bleUrl || displayedUrl == wifiUrl -> displayedUrl == bleUrl
-        else -> state.isNearby && !state.isInUseElsewhere // Will be connected over BLE for the page
+
+        // Will be connected over BLE for the page
+        state.connectionPreference == ConnectionPreference.PreferBluetooth -> !state.isInUseElsewhere
+
+        else -> state.isNearby && !state.isInUseElsewhere
     }
     return if (isOverBle) bleUrl else wifiUrl
 }

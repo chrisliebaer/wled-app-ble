@@ -2,6 +2,7 @@ package ca.cgagnier.wlednativeandroid.service
 
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
@@ -12,6 +13,7 @@ import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -70,6 +72,58 @@ class DeviceConnectionManagerBleTest {
         advanceUntilIdle()
 
         assertEquals(1, oldConnection.destroyCallCount)
+    }
+
+    @Test
+    fun aChangedPreferenceRecreatesTheConnectionOfAPairedDevice() = runTest {
+        val preference = MutableStateFlow(ConnectionPreference.PreferWifi)
+        val manager = createTestManager(store, factory, connectionPreference = preference)
+        store.allDevicesFlow.value = listOf(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+        advanceUntilIdle()
+        val oldConnection = factory.createdConnections.getValue(ADDRESS)
+
+        preference.value = ConnectionPreference.BluetoothOnly
+        advanceUntilIdle()
+
+        assertEquals(1, oldConnection.destroyCallCount)
+        assertEquals(
+            listOf(ConnectionPreference.PreferWifi, ConnectionPreference.BluetoothOnly),
+            factory.requestedPreferences,
+        )
+        assertEquals(ConnectionPreference.BluetoothOnly, manager.device.connectionPreference)
+    }
+
+    @Test
+    fun anUnpairedDeviceKeepsWifi() = runTest {
+        val preference = MutableStateFlow(ConnectionPreference.PreferWifi)
+        val manager = createTestManager(store, factory, connectionPreference = preference)
+        store.allDevicesFlow.value = listOf(Device(macAddress = MAC, address = ADDRESS))
+        advanceUntilIdle()
+
+        preference.value = ConnectionPreference.BluetoothOnly
+        advanceUntilIdle()
+
+        assertEquals(listOf(ConnectionPreference.PreferWifi), factory.requestedPreferences)
+        assertEquals(ConnectionPreference.PreferWifi, manager.device.connectionPreference)
+    }
+
+    @Test
+    fun withBlePreferredABoardIsLookedForWhileItIsConnectedOverWifi() = runTest {
+        val preference = MutableStateFlow(ConnectionPreference.PreferBluetooth)
+        val manager = createTestManager(store, factory, connectionPreference = preference)
+        store.allDevicesFlow.value = listOf(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+        advanceUntilIdle()
+        val connection = factory.createdConnections.getValue(ADDRESS)
+        assertTrue(manager.isMissingBleDevice.first())
+        manager.onBleSeenNearby(BLE_ID, BROADCAST)
+        assertEquals(1, connection.bleSeenNearbyCount)
+
+        connection.link.value = ConnectionLink(transport = DeviceTransport.BLE)
+        runCurrent()
+
+        assertFalse(manager.isMissingBleDevice.first())
+        manager.onBleSeenNearby(BLE_ID, BROADCAST)
+        assertEquals(1, connection.bleSeenNearbyCount)
     }
 
     @Test

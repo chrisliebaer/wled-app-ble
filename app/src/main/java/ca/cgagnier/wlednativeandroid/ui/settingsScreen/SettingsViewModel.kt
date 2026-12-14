@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ca.cgagnier.wlednativeandroid.domain.HolidayTheme
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.repository.ThemeSettings
 import ca.cgagnier.wlednativeandroid.repository.UserPreferencesRepository
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncManager
@@ -42,6 +43,8 @@ class SettingsViewModel(
         state.copy(holidayThemeOverride = override)
     }.combine(preferencesRepository.bluetoothEnabled) { state, enabled ->
         state.copy(isBluetoothEnabled = enabled)
+    }.combine(preferencesRepository.connectionPreference) { state, preference ->
+        state.copy(connectionPreference = preference)
     }.stateIn(viewModelScope, WhileSubscribed(STATE_FLOW_TIMEOUT_MS), SettingsState())
 
     fun setAutoDiscover(enabled: Boolean) = viewModelScope.launch(ioDispatcher) {
@@ -55,6 +58,9 @@ class SettingsViewModel(
     }
     fun setBluetoothEnabled(enabled: Boolean) = viewModelScope.launch(ioDispatcher) {
         preferencesRepository.updateBluetoothEnabled(enabled)
+    }
+    fun setConnectionPreference(preference: ConnectionPreference) = viewModelScope.launch(ioDispatcher) {
+        preferencesRepository.updateConnectionPreference(preference)
     }
     fun setTheme(theme: ThemeSettings) = viewModelScope.launch(ioDispatcher) {
         preferencesRepository.updateThemeMode(theme)
@@ -85,4 +91,5 @@ data class SettingsState(
     val holidayThemeOverride: HolidayTheme? = null,
     val isSoundSyncBetaEnabled: Boolean = false,
     val isBluetoothEnabled: Boolean = false,
+    val connectionPreference: ConnectionPreference = ConnectionPreference.PreferWifi,
 )

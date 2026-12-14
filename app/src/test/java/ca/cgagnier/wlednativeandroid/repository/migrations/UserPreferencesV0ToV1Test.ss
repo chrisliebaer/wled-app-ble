@@ -22,6 +22,7 @@
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": true,
   "holidayThemeOverride": null,
-  "bluetoothEnabled": false
+  "bluetoothEnabled": false,
+  "connectionPreference": "PreferWifi"
 }
 ╔═ [end of file] ═╗

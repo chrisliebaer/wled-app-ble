@@ -77,19 +77,23 @@ struct WledDeviceWidgetTimelineProvider: AppIntentTimelineProvider {
         now: Date? = nil
     ) async -> WledWidgetData? {
         let currentTime = now ?? nowProvider()
-        guard let targetDevice = await resolveTargetDevice(for: configuration) else {
+        guard let storedDevice = await resolveTargetDevice(for: configuration) else {
             return nil
         }
+        let targetDevice = WledDeviceEntity(device: storedDevice)
+        // This refresh would use Wi-Fi
+        let canRefresh = storedDevice.bleId?.isEmpty != false || !snapshotStore.isBluetoothOnly
 
         if let cached = snapshotStore.load(macAddress: targetDevice.id) {
             let age = currentTime.timeIntervalSince(cached.lastUpdatedDate)
             let isOverBle = cached.isOnline && cached.bleRssi != nil
             let window = isOverBle ? Self.refreshIntervalSeconds : Self.freshSnapshotWindowSeconds
-            if preferCachedOnly || (age >= 0 && age < window) {
+            if preferCachedOnly || !canRefresh || (age >= 0 && age < window) {
                 return cached.updating(name: targetDevice.name, address: targetDevice.address)
             }
         }
 
+        guard canRefresh else { return nil }
         if let snapshot = await controller.refreshDevice(
             macAddress: targetDevice.id,
             fallbackAddress: targetDevice.address,
@@ -101,16 +105,11 @@ struct WledDeviceWidgetTimelineProvider: AppIntentTimelineProvider {
         return snapshotStore.load(macAddress: targetDevice.id)
     }
 
-    private func resolveTargetDevice(for configuration: SelectWledDeviceWidgetIntent) async -> WledDeviceEntity? {
+    private func resolveTargetDevice(for configuration: SelectWledDeviceWidgetIntent) async -> Device? {
         guard let configured = configuration.device else {
             return nil
         }
         await database.waitUntilReady()
-        guard let stored = try? await database.deviceRepository.findDeviceByMacAddress(
-            address: configured.id
-        ) else {
-            return nil
-        }
-        return WledDeviceEntity(device: stored)
+        return try? await database.deviceRepository.findDeviceByMacAddress(address: configured.id)
     }
 }

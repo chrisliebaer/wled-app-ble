@@ -1,6 +1,7 @@
 package ca.cgagnier.wlednativeandroid.ui.settingsScreen
 
 import ca.cgagnier.wlednativeandroid.domain.HolidayTheme
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.repository.ThemeSettings
 import ca.cgagnier.wlednativeandroid.repository.UserPreferencesRepository
 import ca.cgagnier.wlednativeandroid.service.soundsync.SoundSyncManager
@@ -38,6 +39,7 @@ class SettingsViewModelTest {
     private val holidayThemesEnabledFlow = MutableStateFlow(true)
     private val holidayThemeOverrideFlow = MutableStateFlow<HolidayTheme?>(null)
     private val bluetoothEnabledFlow = MutableStateFlow(false)
+    private val connectionPreferenceFlow = MutableStateFlow(ConnectionPreference.PreferWifi)
 
     @BeforeEach
     fun setUp() {
@@ -50,6 +52,7 @@ class SettingsViewModelTest {
         every { preferencesRepository.holidayThemeOverride } returns holidayThemeOverrideFlow
         every { preferencesRepository.soundSyncBetaEnabled } returns soundSyncBetaEnabledFlow
         every { preferencesRepository.bluetoothEnabled } returns bluetoothEnabledFlow
+        every { preferencesRepository.connectionPreference } returns connectionPreferenceFlow
     }
 
     @AfterEach
@@ -161,6 +164,29 @@ class SettingsViewModelTest {
         advanceUntilIdle()
 
         assertTrue(viewModel.settingsState.value.isBluetoothEnabled)
+    }
+
+    @Test
+    fun `settingsState reflects connectionPreference flow`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.settingsState.collect()
+        }
+
+        connectionPreferenceFlow.value = ConnectionPreference.BluetoothOnly
+        advanceUntilIdle()
+
+        assertEquals(ConnectionPreference.BluetoothOnly, viewModel.settingsState.value.connectionPreference)
+    }
+
+    @Test
+    fun `setConnectionPreference updates preference`() = runTest(testDispatcher) {
+        val viewModel = createViewModel()
+
+        viewModel.setConnectionPreference(ConnectionPreference.BluetoothOnly)
+        advanceUntilIdle()
+
+        coVerify { preferencesRepository.updateConnectionPreference(ConnectionPreference.BluetoothOnly) }
     }
 
     @Test

@@ -3,7 +3,9 @@ package ca.cgagnier.wlednativeandroid.service
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.service.api.defaultJson
+import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
 import ca.cgagnier.wlednativeandroid.service.ble.BleStateSender
@@ -37,6 +39,31 @@ class BleStateSenderTest {
         advanceUntilIdle()
         return BleStateSender(manager, { _, _ -> ble }, defaultJson, backgroundScope)
             .send(device, JsonPost(isOn = false))
+    }
+
+    /** With BLE preferred, while the app is closed; [isBusy] null: the board isn't heard. */
+    private suspend fun TestScope.sendWithBlePreferred(isBusy: Boolean?): State? {
+        val manager = createTestManager(store, factory, DeviceConnectionManagerConfig(isPausedAtStart = true))
+        val broadcast = isBusy?.let {
+            BleBroadcast(isOn = true, it, brightness = 7, color = listOf(1, 2, 3), rssi = -60)
+        }
+        return BleStateSender(
+            manager,
+            { _, _ -> ble },
+            defaultJson,
+            backgroundScope,
+            readBroadcast = { broadcast.takeIf { isBusy != null } },
+            connectionPreference = { ConnectionPreference.PreferBluetooth },
+        ).send(pairedDevice, JsonPost(isOn = false))
+    }
+
+    @Test
+    fun withBlePreferredOnlyAFreeBoardIsConnected() = runTest {
+        assertNull(sendWithBlePreferred(isBusy = true))
+        assertNull(sendWithBlePreferred(isBusy = null))
+        assertEquals(0, ble.connectCalls)
+
+        assertEquals(State(isOn = false, brightness = 7), sendWithBlePreferred(isBusy = false))
     }
 
     @Test

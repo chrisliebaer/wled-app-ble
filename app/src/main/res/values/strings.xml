@@ -48,10 +48,14 @@
     <string name="listing_options">Listing Options</string>
     <string name="automatically_discover_new_devices">Automatically Discover New Devices</string>
     <string name="automatically_discover_new_devices_description">When disabled, pull down on the device list to scan manually.</string>
-    <string name="bluetooth_options">Bluetooth</string>
     <string name="enable_bluetooth">Enable Bluetooth (BLE)</string>
     <string name="enable_bluetooth_description">Control devices over Bluetooth when they can\'t be reached over Wi-Fi.</string>
     <string name="enable_bluetooth_location_note">On this Android version, Bluetooth needs location access. WLED never uses your location.</string>
+    <string name="prefer_wifi">Prefer Wi-Fi</string>
+    <string name="prefer_bluetooth">Prefer Bluetooth</string>
+    <string name="prefer_bluetooth_description">Use Wi-Fi only when a paired device can\'t be reached over Bluetooth.</string>
+    <string name="bluetooth_only">Bluetooth only</string>
+    <string name="bluetooth_only_description">Devices paired over Bluetooth never use Wi-Fi.</string>
     <string name="bluetooth_permission_denied">Bluetooth permission denied. Turn the switch on again to grant it.</string>
     <string name="nearby_ble_devices">Found Nearby (Bluetooth)</string>
     <string name="ble_found_not_paired">Found, not paired</string>

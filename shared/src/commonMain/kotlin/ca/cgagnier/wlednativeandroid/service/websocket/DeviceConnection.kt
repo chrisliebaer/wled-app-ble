@@ -2,6 +2,7 @@ package ca.cgagnier.wlednativeandroid.service.websocket
 
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.service.ble.BleConnection
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import kotlinx.coroutines.CoroutineScope
@@ -87,16 +88,26 @@ fun interface DeviceConnectionFactory {
     /**
      * @param address The device's network address ("" when not known yet).
      * @param bleId The device's BLE id, when it was paired over BLE.
+     * @param preference Whether Wi-Fi or BLE comes first, for a device paired over BLE.
      */
-    fun createConnection(address: String, bleId: String?, scope: CoroutineScope): DeviceConnection
+    fun createConnection(
+        address: String,
+        bleId: String?,
+        scope: CoroutineScope,
+        preference: ConnectionPreference,
+    ): DeviceConnection
 }
 
 /**
  * No-op [DeviceConnectionFactory] for unit tests and UI previews that should not perform network I/O.
  */
 object NoOpDeviceConnectionFactory : DeviceConnectionFactory {
-    override fun createConnection(address: String, bleId: String?, scope: CoroutineScope): DeviceConnection =
-        NoOpDeviceConnection()
+    override fun createConnection(
+        address: String,
+        bleId: String?,
+        scope: CoroutineScope,
+        preference: ConnectionPreference,
+    ): DeviceConnection = NoOpDeviceConnection()
 }
 
 private class NoOpDeviceConnection : DeviceConnection {

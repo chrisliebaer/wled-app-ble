@@ -19,7 +19,7 @@ import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.repository.DeviceRepository
-import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
+import ca.cgagnier.wlednativeandroid.service.DeviceStateRequest
 import ca.cgagnier.wlednativeandroid.ui.theme.getColorFromDeviceState
 import ca.cgagnier.wlednativeandroid.util.MAX_BRIGHTNESS_PERCENT
 import ca.cgagnier.wlednativeandroid.util.brightnessToPercent
@@ -71,7 +71,7 @@ class WledControlsService : ControlsProviderService() {
     private val requestCodes = ConcurrentHashMap<String, Int>()
 
     private val deviceRepository: DeviceRepository by inject()
-    private val deviceApiFactory: DeviceApiFactory by inject()
+    private val deviceStateRequest: DeviceStateRequest by inject()
 
     override fun createPublisherForAllAvailable(): Flow.Publisher<Control> = kotlinx.coroutines.flow.flow {
         val devices = deviceRepository.getAllDevices()
@@ -152,9 +152,13 @@ class WledControlsService : ControlsProviderService() {
 
             try {
                 when (action) {
-                    is BooleanAction -> handleToggleAction(device, action.newState, flow, consumer)
+                    is BooleanAction ->
+                        changeState(device, JsonPost(isOn = action.newState, verbose = true), flow, consumer)
 
-                    is FloatAction -> handleBrightnessAction(device, action.newValue, flow, consumer)
+                    is FloatAction -> {
+                        val brightness = percentToBrightness(action.newValue)
+                        changeState(device, JsonPost(brightness = brightness, verbose = true), flow, consumer)
+                    }
 
                     else -> {
                         logger.w { "Unknown action type: ${action::class.simpleName}" }
@@ -175,67 +179,25 @@ class WledControlsService : ControlsProviderService() {
     }
 
     private suspend fun fetchAndEmitDeviceState(device: Device, flow: MutableSharedFlow<Control>) {
-        try {
-            val api = deviceApiFactory.create(device)
-            val response = api.postJson(JsonPost(verbose = true))
-
-            if (response.isSuccessful) {
-                response.body?.let { state ->
-                    updateStateAndEmit(device, state, flow)
-                    logger.d {
-                        "Emitted state for ${device.address}: on=${state.isOn}, bri=${state.brightness}"
-                    }
-                } ?: run {
-                    logger.w { "Body is missing for ${device.address}: ${response.code}" }
-                    emitUnavailableControl(device, flow)
-                }
-            } else {
-                logger.w { "Failed to fetch state for ${device.address}: ${response.code}" }
-                emitUnavailableControl(device, flow)
-            }
-        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            logger.e(e) { "Error fetching state for ${device.address}" }
+        val reached = deviceStateRequest.send(device, device.address, JsonPost(verbose = true))
+        if (reached != null) {
+            updateStateAndEmit(device, reached.state, flow)
+        } else {
+            logger.w { "No state from ${device.address}" }
             emitUnavailableControl(device, flow)
         }
     }
 
-    private suspend fun handleToggleAction(
+    /** Sends [patch] and shows the device's state afterwards, which is the old one when the change failed. */
+    private suspend fun changeState(
         device: Device,
-        newState: Boolean,
+        patch: JsonPost,
         flow: MutableSharedFlow<Control>,
         consumer: Consumer<Int>,
     ) {
-        val api = deviceApiFactory.create(device)
-        val response = api.postJson(JsonPost(isOn = newState, verbose = true))
-
-        if (response.isSuccessful) {
-            response.body?.let { state ->
-                updateStateAndEmit(device, state, flow)
-                consumer.accept(ControlAction.RESPONSE_OK)
-            } ?: consumer.accept(ControlAction.RESPONSE_FAIL)
-        } else {
-            consumer.accept(ControlAction.RESPONSE_FAIL)
-        }
-    }
-
-    private suspend fun handleBrightnessAction(
-        device: Device,
-        newValue: Float,
-        flow: MutableSharedFlow<Control>,
-        consumer: Consumer<Int>,
-    ) {
-        val brightness = percentToBrightness(newValue)
-        val api = deviceApiFactory.create(device)
-        val response = api.postJson(JsonPost(brightness = brightness, verbose = true))
-
-        if (response.isSuccessful) {
-            response.body?.let { state ->
-                updateStateAndEmit(device, state, flow)
-                consumer.accept(ControlAction.RESPONSE_OK)
-            } ?: consumer.accept(ControlAction.RESPONSE_FAIL)
-        } else {
-            consumer.accept(ControlAction.RESPONSE_FAIL)
-        }
+        val reached = deviceStateRequest.send(device, device.address, patch)
+        if (reached != null) updateStateAndEmit(device, reached.state, flow) else emitUnavailableControl(device, flow)
+        consumer.accept(if (reached?.isApplied == true) ControlAction.RESPONSE_OK else ControlAction.RESPONSE_FAIL)
     }
 
     private suspend fun updateStateAndEmit(device: Device, state: State, flow: MutableSharedFlow<Control>) {

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.domain.HolidayTheme
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.repository.ThemeSettings
 import ca.cgagnier.wlednativeandroid.ui.theme.holiday.HolidayTopBar
 import ca.cgagnier.wlednativeandroid.ui.theme.holiday.holidayCardColors
@@ -70,6 +71,7 @@ fun Settings(navigateUp: () -> Unit, viewModel: SettingsViewModel = koinViewMode
                     else -> currentBluetoothPermission.request()
                 }
             },
+            setConnectionPreference = { viewModel.setConnectionPreference(it) },
         )
     }
     SettingsContent(
@@ -97,6 +99,7 @@ data class SettingsActions(
     val setHolidayThemeOverride: (HolidayTheme?) -> Unit = {},
     val setSoundSyncBetaEnabled: (Boolean) -> Unit = {},
     val setBluetoothEnabled: (Boolean) -> Unit = {},
+    val setConnectionPreference: (ConnectionPreference) -> Unit = {},
 )
 
 @Composable
@@ -138,11 +141,6 @@ fun SettingsContent(
                         setAutoDiscover = actions.setAutoDiscover,
                         setShowOfflineDevicesLast = actions.setShowOfflineDevicesLast,
                     )
-                    BluetoothOptions(
-                        isBluetoothEnabled = settingsState.isBluetoothEnabled,
-                        isPermissionDenied = isBluetoothPermissionDenied,
-                        setBluetoothEnabled = actions.setBluetoothEnabled,
-                    )
                     ThemeOptions(
                         currentTheme = settingsState.theme,
                         setTheme = actions.setTheme,
@@ -156,8 +154,9 @@ fun SettingsContent(
                         setHolidayThemeOverride = actions.setHolidayThemeOverride,
                     )
                     BetaOptions(
-                        isSoundSyncBetaEnabled = settingsState.isSoundSyncBetaEnabled,
-                        setSoundSyncBetaEnabled = actions.setSoundSyncBetaEnabled,
+                        settingsState = settingsState,
+                        isBluetoothPermissionDenied = isBluetoothPermissionDenied,
+                        actions = actions,
                     )
                 },
             )
@@ -264,44 +263,6 @@ fun ListingOptions(
 }
 
 @Composable
-fun BluetoothOptions(
-    isBluetoothEnabled: Boolean,
-    isPermissionDenied: Boolean,
-    setBluetoothEnabled: (Boolean) -> Unit,
-) {
-    val description = when {
-        isPermissionDenied -> stringResource(R.string.bluetooth_permission_denied)
-
-        // Android 11 and earlier ask for location access to scan for Bluetooth devices
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ->
-            stringResource(R.string.enable_bluetooth_description) + "\n" +
-                stringResource(R.string.enable_bluetooth_location_note)
-
-        else -> stringResource(R.string.enable_bluetooth_description)
-    }
-    Card(
-        modifier = Modifier
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .winterHolidayCardDecoration(seed = 15),
-        colors = holidayCardColors(),
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                stringResource(R.string.bluetooth_options),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            SwitchRow(
-                label = stringResource(R.string.enable_bluetooth),
-                checked = isBluetoothEnabled,
-                onCheckedChange = setBluetoothEnabled,
-                description = description,
-            )
-        }
-    }
-}
-
-@Composable
 fun ThemeOptions(currentTheme: ThemeSettings, setTheme: (ThemeSettings) -> Unit = {}) {
     val themes = listOf(
         Pair(ThemeSettings.Dark, stringResource(R.string.dark)),
@@ -386,7 +347,7 @@ fun HolidayThemeOptions(
 }
 
 @Composable
-fun BetaOptions(isSoundSyncBetaEnabled: Boolean, setSoundSyncBetaEnabled: (Boolean) -> Unit = {}) {
+fun BetaOptions(settingsState: SettingsState, isBluetoothPermissionDenied: Boolean, actions: SettingsActions) {
     Card(
         modifier = Modifier
             .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -401,9 +362,52 @@ fun BetaOptions(isSoundSyncBetaEnabled: Boolean, setSoundSyncBetaEnabled: (Boole
             )
             SwitchRow(
                 label = stringResource(R.string.sound_sync_beta_setting),
-                checked = isSoundSyncBetaEnabled,
-                onCheckedChange = setSoundSyncBetaEnabled,
+                checked = settingsState.isSoundSyncBetaEnabled,
+                onCheckedChange = actions.setSoundSyncBetaEnabled,
                 description = stringResource(R.string.sound_sync_beta_setting_description),
+            )
+            BluetoothOptions(settingsState, isBluetoothPermissionDenied, actions)
+        }
+    }
+}
+
+@Composable
+private fun BluetoothOptions(settingsState: SettingsState, isPermissionDenied: Boolean, actions: SettingsActions) {
+    val isBluetoothEnabled = settingsState.isBluetoothEnabled
+    val connectionPreference = settingsState.connectionPreference
+    val preferences = listOf(
+        ConnectionPreference.PreferWifi to stringResource(R.string.prefer_wifi),
+        ConnectionPreference.PreferBluetooth to stringResource(R.string.prefer_bluetooth),
+        ConnectionPreference.BluetoothOnly to stringResource(R.string.bluetooth_only),
+    )
+    val description = when {
+        isPermissionDenied -> stringResource(R.string.bluetooth_permission_denied)
+
+        isBluetoothEnabled && connectionPreference == ConnectionPreference.BluetoothOnly ->
+            stringResource(R.string.bluetooth_only_description)
+
+        isBluetoothEnabled && connectionPreference == ConnectionPreference.PreferBluetooth ->
+            stringResource(R.string.prefer_bluetooth_description)
+
+        // Android 11 and earlier ask for location access to scan for Bluetooth devices
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ->
+            stringResource(R.string.enable_bluetooth_description) + "\n" +
+                stringResource(R.string.enable_bluetooth_location_note)
+
+        else -> stringResource(R.string.enable_bluetooth_description)
+    }
+    SwitchRow(
+        label = stringResource(R.string.enable_bluetooth),
+        checked = isBluetoothEnabled,
+        onCheckedChange = actions.setBluetoothEnabled,
+        description = description,
+    )
+    if (isBluetoothEnabled) {
+        preferences.forEach { (preference, label) ->
+            RadioRow(
+                label = label,
+                checked = connectionPreference == preference,
+                onSelected = { actions.setConnectionPreference(preference) },
             )
         }
     }

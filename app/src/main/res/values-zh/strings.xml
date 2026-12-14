@@ -44,10 +44,14 @@
     <string name="listing_options">列表选项</string>
     <string name="automatically_discover_new_devices">自动寻找新设备</string>
     <string name="automatically_discover_new_devices_description">关闭后，可在设备列表下拉以手动搜索。</string>
-    <string name="bluetooth_options">蓝牙</string>
     <string name="enable_bluetooth">启用蓝牙 (BLE)</string>
     <string name="enable_bluetooth_description">当设备无法通过 Wi-Fi 连接时，通过蓝牙控制设备。</string>
     <string name="enable_bluetooth_location_note">在此 Android 版本上，蓝牙需要位置权限。WLED 绝不会使用你的位置。</string>
+    <string name="prefer_wifi">优先使用 Wi-Fi</string>
+    <string name="prefer_bluetooth">优先使用蓝牙</string>
+    <string name="prefer_bluetooth_description">仅当已配对的设备无法通过蓝牙连接时才使用 Wi-Fi。</string>
+    <string name="bluetooth_only">仅使用蓝牙</string>
+    <string name="bluetooth_only_description">通过蓝牙配对的设备绝不使用 Wi-Fi。</string>
     <string name="bluetooth_permission_denied">蓝牙权限被拒绝。再次打开开关以授予权限。</string>
     <string name="nearby_ble_devices">附近发现（蓝牙）</string>
     <string name="ble_found_not_paired">已发现，未配对</string>

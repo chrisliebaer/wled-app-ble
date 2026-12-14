@@ -1216,6 +1216,35 @@
         }
       }
     },
+    "Bluetooth Only" : {
+      "comment" : "Connection option: paired devices never use Wi-Fi.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur Bluetooth"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth Only"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth uniquement"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅使用蓝牙"
+          }
+        }
+      }
+    },
     "Bluetooth signal: %lld dBm" : {
       "comment" : "Accessibility label of the Bluetooth signal icon. The argument is the signal strength in dBm.",
       "localizations" : {
@@ -1533,6 +1562,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "连接此设备以安装固件"
+          }
+        }
+      }
+    },
+    "Connection" : {
+      "comment" : "Setting that chooses between Wi-Fi and Bluetooth for paired devices.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接"
           }
         }
       }
@@ -1973,6 +2031,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设备列表"
+          }
+        }
+      }
+    },
+    "Devices paired over Bluetooth never use Wi-Fi." : {
+      "comment" : "Footer shown while the Bluetooth Only option is chosen.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Über Bluetooth gekoppelte Geräte verwenden nie WLAN."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Devices paired over Bluetooth never use Wi-Fi."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les appareils jumelés par Bluetooth n'utilisent jamais le Wi-Fi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过蓝牙配对的设备绝不使用 Wi-Fi。"
           }
         }
       }
@@ -3838,6 +3925,64 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "电源"
+          }
+        }
+      }
+    },
+    "Prefer Bluetooth" : {
+      "comment" : "Connection option: Wi-Fi is used when Bluetooth can't reach the device.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bluetooth bevorzugen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prefer Bluetooth"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Préférer le Bluetooth"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "优先使用蓝牙"
+          }
+        }
+      }
+    },
+    "Prefer Wi-Fi" : {
+      "comment" : "Connection option: Bluetooth is used when Wi-Fi can't reach the device.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WLAN bevorzugen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prefer Wi-Fi"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Préférer le Wi-Fi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "优先使用 Wi-Fi"
           }
         }
       }
@@ -6176,6 +6321,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新 %@ 失败"
+          }
+        }
+      }
+    },
+    "Use Wi-Fi only when a paired device can't be reached over Bluetooth." : {
+      "comment" : "Footer shown while the Prefer Bluetooth option is chosen.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WLAN nur verwenden, wenn ein gekoppeltes Gerät über Bluetooth nicht erreichbar ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use Wi-Fi only when a paired device can't be reached over Bluetooth."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser le Wi-Fi seulement si un appareil jumelé n'est pas joignable par Bluetooth."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅当已配对的设备无法通过蓝牙连接时才使用 Wi-Fi。"
           }
         }
       }

@@ -87,6 +87,14 @@ final class DeviceWebsocketListViewModel {
         }
     }
 
+    var connectionPreference: ConnectionPreference = .preferWifi {
+        didSet {
+            guard connectionPreference != oldValue, !isSyncingPreferences else { return }
+            let preference = connectionPreference
+            persistPreference { try await $0.updateConnectionPreference(preference: preference) }
+        }
+    }
+
     var holidayThemesEnabled: Bool = true {
         didSet {
             guard holidayThemesEnabled != oldValue, !isSyncingPreferences else { return }
@@ -179,6 +187,8 @@ final class DeviceWebsocketListViewModel {
             group.addTask { await self.observeAutoDiscovery() }
             group.addTask { await self.observeSoundSyncBetaEnabled() }
             group.addTask { await self.observeBluetoothEnabled() }
+            group.addTask { await self.observeConnectionPreference() }
+            group.addTask { await self.observeActiveConnectionPreference() }
             group.addTask { await self.observeNearbyBoards() }
             group.addTask { await self.observeHolidayThemesEnabled() }
             group.addTask { await self.observeHolidayThemeOverride() }
@@ -236,6 +246,16 @@ final class DeviceWebsocketListViewModel {
     private func observeBluetoothEnabled() async {
         await observePreference(userPreferencesRepository.bluetoothEnabled) {
             bluetoothEnabled = $0.boolValue
+        }
+    }
+
+    private func observeConnectionPreference() async {
+        await observePreference(userPreferencesRepository.connectionPreference) { connectionPreference = $0 }
+    }
+
+    private func observeActiveConnectionPreference() async {
+        await observePreference(userPreferencesRepository.activeConnectionPreference) {
+            widgetSnapshotStore.isBluetoothOnly = $0 == .bluetoothOnly
         }
     }
 

@@ -48,10 +48,14 @@
     <string name="listing_options">Options de la liste</string>
     <string name="automatically_discover_new_devices">Découvrir les nouveaux appareils automatiquement</string>
     <string name="automatically_discover_new_devices_description">Lorsque désactivé, glissez vers le bas sur la liste des appareils pour rechercher manuellement.</string>
-    <string name="bluetooth_options">Bluetooth</string>
     <string name="enable_bluetooth">Activer le Bluetooth (BLE)</string>
     <string name="enable_bluetooth_description">Contrôler les appareils par Bluetooth lorsqu\'ils ne sont pas joignables par Wi-Fi.</string>
     <string name="enable_bluetooth_location_note">Sur cette version d\'Android, le Bluetooth nécessite l\'accès à la position. WLED n\'utilise jamais votre position.</string>
+    <string name="prefer_wifi">Préférer le Wi-Fi</string>
+    <string name="prefer_bluetooth">Préférer le Bluetooth</string>
+    <string name="prefer_bluetooth_description">Utiliser le Wi-Fi seulement si un appareil jumelé n\'est pas joignable par Bluetooth.</string>
+    <string name="bluetooth_only">Bluetooth uniquement</string>
+    <string name="bluetooth_only_description">Les appareils jumelés par Bluetooth n\'utilisent jamais le Wi-Fi.</string>
     <string name="bluetooth_permission_denied">Autorisation Bluetooth refusée. Réactivez l\'option pour l\'accorder.</string>
     <string name="nearby_ble_devices">Trouvés à proximité (Bluetooth)</string>
     <string name="ble_found_not_paired">Trouvé, non jumelé</string>

@@ -265,4 +265,16 @@ class UserPreferencesRepositoryTest {
         assertFalse(repo2.holidayThemesEnabled.first())
         assertEquals(HolidayTheme.NewYear, repo2.holidayThemeOverride.first())
     }
+
+    @Test
+    fun theConnectionPreferenceOnlyCountsWhileBluetoothIsEnabled() = withRepository { repo ->
+        assertEquals(ConnectionPreference.PreferWifi, repo.connectionPreference.first())
+
+        repo.updateConnectionPreference(ConnectionPreference.BluetoothOnly)
+        assertEquals(ConnectionPreference.BluetoothOnly, repo.connectionPreference.first())
+        assertEquals(ConnectionPreference.PreferWifi, repo.activeConnectionPreference.first())
+
+        repo.updateBluetoothEnabled(true)
+        assertEquals(ConnectionPreference.BluetoothOnly, repo.activeConnectionPreference.first())
+    }
 }

@@ -3,6 +3,7 @@ package ca.cgagnier.wlednativeandroid.service
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -28,6 +29,7 @@ class DeviceStateRequestTest {
         wifiTime: Long = WIFI_TIMEOUT,
         broadcast: BleBroadcast? = null,
         ble: State? = null,
+        preference: ConnectionPreference = ConnectionPreference.PreferWifi,
     ) = DeviceStateRequest(
         sendOverWifi = { _, _ ->
             delay(wifiTime)
@@ -43,6 +45,7 @@ class DeviceStateRequestTest {
             delay(BLE_TIME)
             ble
         },
+        connectionPreference = { preference },
     )
 
     @Test
@@ -52,6 +55,42 @@ class DeviceStateRequestTest {
         assertEquals(dark, reached?.state)
         assertNull(reached?.bleRssi)
         assertTrue(used.isEmpty())
+    }
+
+    @Test
+    fun withBluetoothOnlyWifiIsNotUsed() = runTest {
+        val preference = ConnectionPreference.BluetoothOnly
+        val reached = request(wifi = light, wifiTime = 0, ble = dark, preference = preference)
+            .send(paired, ADDRESS, turnOff)
+
+        assertEquals(dark, reached?.state)
+    }
+
+    @Test
+    fun withBluetoothOnlyWifiIsNotUsedWhenBleFails() = runTest {
+        val reached = request(wifi = dark, wifiTime = 0, preference = ConnectionPreference.BluetoothOnly)
+            .send(paired, ADDRESS, turnOff)
+
+        assertNull(reached)
+    }
+
+    @Test
+    fun withBlePreferredWifiIsUsedWhenBleFails() = runTest {
+        val preference = ConnectionPreference.PreferBluetooth
+
+        val overBle = request(wifi = light, wifiTime = 0, ble = dark, preference = preference)
+        assertEquals(dark, overBle.send(paired, ADDRESS, turnOff)?.state)
+        val overWifi = request(wifi = light, wifiTime = 0, preference = preference)
+        assertEquals(light, overWifi.send(paired, ADDRESS, turnOff)?.state)
+    }
+
+    @Test
+    fun withBluetoothOnlyAnUnpairedDeviceUsesWifi() = runTest {
+        val preference = ConnectionPreference.BluetoothOnly
+        val reached = request(wifi = dark, wifiTime = 100, preference = preference)
+            .send(paired.copy(bleId = null), ADDRESS, turnOff)
+
+        assertEquals(dark, reached?.state)
     }
 
     @Test

@@ -2,7 +2,11 @@ package ca.cgagnier.wlednativeandroid.service.ble
 
 import ca.cgagnier.wlednativeandroid.model.wledapi.Segment
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
+import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
+import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
+import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketStatus
 import ca.cgagnier.wlednativeandroid.shared.SynchronizedObject
 import ca.cgagnier.wlednativeandroid.shared.synchronized
 import kotlinx.coroutines.CoroutineScope
@@ -126,8 +130,18 @@ internal class BleBroadcasts(
     }
 }
 
-/** The app is in use and a device paired over BLE isn't connected: worth scanning for it. */
+/** Not connected, or over Wi-Fi although BLE is preferred: seeing the board makes a difference. */
+internal fun isWaitingForBle(
+    status: WebsocketStatus,
+    link: ConnectionLink,
+    preference: ConnectionPreference,
+): Boolean = status != WebsocketStatus.CONNECTED ||
+    (preference == ConnectionPreference.PreferBluetooth && link.transport == DeviceTransport.WIFI)
+
+/** The app is in use and a device paired over BLE [isWaitingForBle]: worth scanning for it. */
 internal val DeviceConnectionManager.isMissingBleDevice: Flow<Boolean>
     get() = combine(isPaused, allDevicesWithState) { paused, devices ->
-        !paused && devices.any { !it.isOnline && !it.device.bleId.isNullOrEmpty() }
+        !paused && devices.any {
+            !it.device.bleId.isNullOrEmpty() && isWaitingForBle(it.websocketStatus, it.link, it.connectionPreference)
+        }
     }

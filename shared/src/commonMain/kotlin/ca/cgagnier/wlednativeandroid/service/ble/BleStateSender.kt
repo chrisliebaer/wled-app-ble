@@ -3,6 +3,7 @@ package ca.cgagnier.wlednativeandroid.service.ble
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CoroutineScope
@@ -20,12 +21,18 @@ private val logger = Logger.withTag("BleStateSender")
 /**
  * Changes a device's state over BLE while the app isn't open, e.g. for a widget: connects, sends and disconnects.
  * While the app is open, its own connection is used ([DeviceConnectionManager]).
+ *
+ * @param readBroadcast Listens for the broadcast of the board with a BLE id.
+ * @param connectionPreference With BLE preferred, a board is only tried when it is heard and no other phone uses it:
+ *   Wi-Fi can be used instead.
  */
 class BleStateSender(
     private val connectionManager: DeviceConnectionManager,
     private val connectionFactory: BleConnectionFactory,
     private val json: Json,
     private val scope: CoroutineScope,
+    private val readBroadcast: suspend (bleId: String) -> BleBroadcast? = { null },
+    private val connectionPreference: suspend () -> ConnectionPreference = { ConnectionPreference.PreferWifi },
 ) {
     /** A board accepts one connection. */
     private val mutex = Mutex()
@@ -44,6 +51,8 @@ class BleStateSender(
     }
 
     private suspend fun sendOnce(bleId: String, patch: JsonPost): State? {
+        val isBlePreferred = connectionPreference() == ConnectionPreference.PreferBluetooth
+        if (isBlePreferred && readBroadcast(bleId)?.isBusy != false) return null
         val connection = connectionFactory.create(bleId, scope)
         return try {
             val answer = withTimeoutOrNull(TIMEOUT) {

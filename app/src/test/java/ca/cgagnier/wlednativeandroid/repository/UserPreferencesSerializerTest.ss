@@ -22,7 +22,8 @@
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": true,
   "holidayThemeOverride": null,
-  "bluetoothEnabled": false
+  "bluetoothEnabled": false,
+  "connectionPreference": "PreferWifi"
 }
 ╔═ readFrom_partialJson_usesDefaultValuesForMissingFields ═╗
 {
@@ -48,7 +49,8 @@
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": true,
   "holidayThemeOverride": null,
-  "bluetoothEnabled": false
+  "bluetoothEnabled": false,
+  "connectionPreference": "PreferWifi"
 }
 ╔═ readFrom_unknownKeys_ignoresThemGracefully ═╗
 {
@@ -74,7 +76,8 @@
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": true,
   "holidayThemeOverride": null,
-  "bluetoothEnabled": false
+  "bluetoothEnabled": false,
+  "connectionPreference": "PreferWifi"
 }
 ╔═ roundTrip_serializesAndDeserializesCorrectly ═╗
 {
@@ -100,6 +103,7 @@
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": false,
   "holidayThemeOverride": "WinterHolidays",
-  "bluetoothEnabled": false
+  "bluetoothEnabled": false,
+  "connectionPreference": "PreferWifi"
 }
 ╔═ [end of file] ═╗

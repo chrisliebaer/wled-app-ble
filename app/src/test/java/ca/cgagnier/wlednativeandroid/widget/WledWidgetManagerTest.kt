@@ -8,6 +8,7 @@ import ca.cgagnier.wlednativeandroid.model.WifiSignalLevel
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.Segment
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.repository.DeviceRepository
 import ca.cgagnier.wlednativeandroid.service.api.ApiResponse
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApi
@@ -43,6 +44,7 @@ class WledWidgetManagerTest {
     private lateinit var widgetStorage: FakeWidgetStorage
     private lateinit var widgetManager: WledWidgetManager
     private var readBroadcast: suspend (String) -> BleBroadcast? = { null }
+    private var connectionPreference = ConnectionPreference.PreferWifi
     private var sendOverBle: suspend (JsonPost) -> State? = { null }
 
     @BeforeEach
@@ -59,6 +61,7 @@ class WledWidgetManagerTest {
             widgetStorage,
             readBroadcast = { readBroadcast(it) },
             sendOverBle = { _, patch -> sendOverBle(patch) },
+            connectionPreference = { connectionPreference },
         )
     }
 
@@ -266,6 +269,48 @@ class WledWidgetManagerTest {
         val saved = widgetStorage.savedUpdates.getValue(glanceId)
         assertTrue(saved.isOn)
         assertEquals(-71, saved.bleRssi)
+    }
+
+    @Test
+    fun `with Bluetooth only the widget doesn't use Wi-Fi or wait for it`() = runTest {
+        val glanceId = registerPairedWidget(answer = onlineState(isOn = false))
+        connectionPreference = ConnectionPreference.BluetoothOnly
+        sendOverBle = { patch -> onlineState(isOn = patch.isOn == true) }
+
+        widgetManager.toggleState(context, glanceId, targetState = true)
+        widgetManager.toggleOverBle(context, glanceId, targetState = true, requestedAtMillis = Long.MAX_VALUE)
+
+        verify(exactly = 0) { deviceApiFactory.create(any<String>(), any()) }
+        assertTrue(widgetStorage.savedUpdates.getValue(glanceId).isOn)
+        assertEquals(0L, currentTime)
+    }
+
+    @Test
+    fun `with BLE preferred the widget uses Wi-Fi when BLE fails`() = runTest {
+        val glanceId = registerPairedWidget(answer = onlineState(isOn = true))
+        connectionPreference = ConnectionPreference.PreferBluetooth
+
+        widgetManager.toggleOverBle(context, glanceId, targetState = true, requestedAtMillis = Long.MAX_VALUE)
+
+        val saved = widgetStorage.savedUpdates.getValue(glanceId)
+        assertTrue(saved.isOnline)
+        assertTrue(saved.isOn)
+        assertNull(saved.bleRssi)
+    }
+
+    @Test
+    fun `with BLE preferred a refresh asks over Wi-Fi only when the broadcast isn't heard`() = runTest {
+        val glanceId = registerPairedWidget(answer = onlineState(isOn = false))
+        connectionPreference = ConnectionPreference.PreferBluetooth
+        readBroadcast = { broadcast.copy(isOn = true) }
+
+        widgetManager.refreshWidget(context, glanceId)
+        assertTrue(widgetStorage.savedUpdates.getValue(glanceId).isOn)
+
+        readBroadcast = { null }
+        widgetManager.refreshWidget(context, glanceId)
+        assertFalse(widgetStorage.savedUpdates.getValue(glanceId).isOn)
+        assertTrue(widgetStorage.savedUpdates.getValue(glanceId).isOnline)
     }
 
     @Test

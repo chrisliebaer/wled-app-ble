@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import ca.cgagnier.wlednativeandroid.domain.HolidayTheme
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.repository.ThemeSettings
 import ca.cgagnier.wlednativeandroid.ui.theme.WLEDNativeTheme
 import com.android.tools.screenshot.PreviewTest
@@ -43,11 +44,20 @@ class SettingsScreenshotTest {
         )
     }
 
+    /** High enough to show the whole list. */
+    @PreviewTest
+    @Preview(showBackground = true, heightDp = 1200)
+    @Composable
+    fun SettingsBluetoothOnlyPreview() {
+        SettingsPreview(darkTheme = false, isBluetoothEnabled = true)
+    }
+
     @Composable
     private fun SettingsPreview(
         darkTheme: Boolean,
         holidayTheme: HolidayTheme? = null,
         holidayThemeOverride: HolidayTheme? = null,
+        isBluetoothEnabled: Boolean = false,
     ) {
         WLEDNativeTheme(darkTheme = darkTheme, dynamicColor = false, holidayTheme = holidayTheme) {
             SettingsContent(
@@ -58,6 +68,8 @@ class SettingsScreenshotTest {
                     theme = ThemeSettings.Auto,
                     isHolidayThemesEnabled = true,
                     holidayThemeOverride = holidayThemeOverride,
+                    isBluetoothEnabled = isBluetoothEnabled,
+                    connectionPreference = ConnectionPreference.BluetoothOnly,
                 ),
                 navigateUp = {},
             )

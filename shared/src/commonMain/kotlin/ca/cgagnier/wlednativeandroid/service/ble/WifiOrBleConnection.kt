@@ -2,6 +2,7 @@ package ca.cgagnier.wlednativeandroid.service.ble
 
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
 import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnection
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnectionFactory
@@ -52,14 +53,21 @@ class WifiOrBleConnectionFactory(
     private val json: Json,
     private val config: WifiOrBleConfig = WifiOrBleConfig(),
 ) : DeviceConnectionFactory {
-    override fun createConnection(address: String, bleId: String?, scope: CoroutineScope): DeviceConnection {
-        if (bleId.isNullOrEmpty()) return wifi.createConnection(address, null, scope)
+    override fun createConnection(
+        address: String,
+        bleId: String?,
+        scope: CoroutineScope,
+        preference: ConnectionPreference,
+    ): DeviceConnection {
+        if (bleId.isNullOrEmpty()) return wifi.createConnection(address, null, scope, preference)
+        val canUseWifi = address.isNotEmpty() && preference != ConnectionPreference.BluetoothOnly
         return WifiOrBleConnection(
-            wifi = address.takeIf { it.isNotEmpty() }?.let { wifi.createConnection(it, null, scope) },
+            wifi = if (canUseWifi) wifi.createConnection(address, null, scope, preference) else null,
             ble = ble.create(bleId, scope),
             json = json,
             scope = scope,
             config = config,
+            isBlePreferred = preference == ConnectionPreference.PreferBluetooth,
         )
     }
 }
@@ -68,22 +76,28 @@ class WifiOrBleConnectionFactory(
  * @property wifiAttemptsBeforeBle Failed Wi-Fi attempts in a row before falling back to BLE.
  * @property bleRetryDelay Longest wait between BLE connection attempts while Wi-Fi stays unreachable. The first ones
  *   follow quickly: on Android, an attempt sometimes fails at once although the board is in range.
+ * @property bleHeadStart With BLE preferred: how long BLE may take to reach the board before Wi-Fi is used.
  * @property rssiInterval How often the BLE signal strength is read while connected over BLE.
  */
 data class WifiOrBleConfig(
     val wifiAttemptsBeforeBle: Int = 2,
     val bleRetryDelay: Duration = 15.seconds,
     val rssiInterval: Duration = 5.seconds,
+    val bleHeadStart: Duration = 10.seconds,
 )
 
 /**
- * Reaches a device over Wi-Fi first and over BLE when Wi-Fi can't.
+ * Reaches a device over Wi-Fi first and over BLE when Wi-Fi can't, or the other way around ([isBlePreferred]).
  *
  * BLE is only used while something needs it ([setBleWanted]):
  * - With an address and a BLE id: Wi-Fi is tried; BLE connects as soon as a scan sees the board ([onBleSeenNearby]),
  *   or after [WifiOrBleConfig.wifiAttemptsBeforeBle] failed Wi-Fi attempts in a row. Wi-Fi keeps retrying meanwhile,
  *   and BLE is dropped as soon as Wi-Fi connects (the board only accepts one BLE connection, so it isn't held longer
  *   than needed).
+ * - With [isBlePreferred]: Wi-Fi is held back while a scan sees the board or BLE is connected ([WifiFallback]). It is
+ *   used when the board isn't seen, or BLE doesn't connect, for [WifiOrBleConfig.bleHeadStart], and right away when
+ *   BLE can't be used (another phone is connected, or the board refuses). Once nothing needs BLE, seeing the board
+ *   again ends the use of Wi-Fi; an open page stays on it.
  * - Without an address (paired over BLE, IP not known yet): BLE only.
  * - Without a BLE id: Wi-Fi only.
  *
@@ -101,6 +115,7 @@ data class WifiOrBleConfig(
  *
  * @param wifi The Wi-Fi connection, or null when the device has no address.
  * @param ble The BLE connection, or null when the device was never paired over BLE.
+ * @param isBlePreferred Wi-Fi is only used while BLE can't reach the device.
  */
 class WifiOrBleConnection(
     private val wifi: DeviceConnection?,
@@ -108,6 +123,7 @@ class WifiOrBleConnection(
     private val json: Json,
     scope: CoroutineScope,
     private val config: WifiOrBleConfig = WifiOrBleConfig(),
+    isBlePreferred: Boolean = false,
 ) : DeviceConnection {
 
     private val parentScope = scope
@@ -120,8 +136,15 @@ class WifiOrBleConnection(
     private var isDestroyed = false
     private var isBleWanted = false
 
+    /** The board refused the last BLE connection ([ConnectionLink.needsRePairing] ends when Wi-Fi connects). */
+    private var isBleRefused = false
+
     /** Whether another phone is connected to the board; null: the board wasn't seen. */
     private var isBusy: Boolean? = null
+
+    /** Null unless BLE is preferred. */
+    private val wifiFallback =
+        if (wifi != null && isBlePreferred) WifiFallback(wifi, this.scope, config.bleHeadStart) else null
 
     private val bleStatus = MutableStateFlow(WebsocketStatus.DISCONNECTED)
 
@@ -157,19 +180,21 @@ class WifiOrBleConnection(
             }
         }
         scope.launch {
-            wifi.failedConnectAttempts.collect { failed ->
-                if (failed >= config.wifiAttemptsBeforeBle) startBle()
+            wifi.failedConnectAttempts.collect {
+                if (isWifiUnreachable) startBle()
             }
         }
     }
 
     override fun connect() {
-        wifi?.connect()
+        if (wifiFallback != null) wifiFallback.start() else wifi?.connect()
         if (isWifiUnreachable) startBle(isAskedFor = true)
     }
 
+    /** With BLE preferred, a board is only tried once it was seen: another phone may be connected to it. */
     private val isWifiUnreachable: Boolean
-        get() = wifi == null || wifi.failedConnectAttempts.value >= config.wifiAttemptsBeforeBle
+        get() = wifi == null ||
+            (wifiFallback == null && wifi.failedConnectAttempts.value >= config.wifiAttemptsBeforeBle)
 
     override fun setBleWanted(isWanted: Boolean) {
         val isNearby = synchronized(lock) {
@@ -182,8 +207,10 @@ class WifiOrBleConnection(
             ) {
                 startBle(isAskedFor = true)
             }
+            wifiFallback?.useLater()
         } else {
             stopBle()
+            wifiFallback?.useLater()
             _link.update { ConnectionLink(needsRePairing = it.needsRePairing) }
         }
     }
@@ -194,7 +221,7 @@ class WifiOrBleConnection(
             isBusy = null // No longer known: nothing scans meanwhile
             resumeOverBle = bleJob?.isActive == true // connected or connecting over BLE
         }
-        wifi?.pause()
+        if (wifiFallback != null) wifiFallback.stop() else wifi?.pause()
         stopBle()
     }
 
@@ -203,8 +230,9 @@ class WifiOrBleConnection(
             isPaused = false
             resumeOverBle.also { resumeOverBle = false }
         }
-        wifi?.resume() // Wi-Fi is tried meanwhile: BLE is dropped again as soon as it connects
-        if (wifi == null || overBle) startBle()
+        // Wi-Fi is tried meanwhile: BLE is dropped again as soon as it connects
+        if (wifiFallback != null) wifiFallback.start() else wifi?.resume()
+        if (wifi == null || (overBle && wifiFallback == null)) startBle()
     }
 
     override fun destroy() {
@@ -228,11 +256,30 @@ class WifiOrBleConnection(
     override val isConnectingOverBle: Boolean
         get() = synchronized(lock) { bleJob?.isActive == true } && bleStatus.value != WebsocketStatus.CONNECTED
 
-    /** Started alongside Wi-Fi, which still wins: a board out of range isn't tried (an attempt takes ~30 s to fail). */
+    /**
+     * Started alongside Wi-Fi, which still wins unless BLE is preferred: a board out of range isn't tried (an attempt
+     * takes ~30 s to fail).
+     */
     override fun onBleSeenNearby(isBusy: Boolean) {
-        if (status.value == WebsocketStatus.CONNECTED) return
-        synchronized(lock) { this.isBusy = isBusy }
-        if (isBusy) stopBle() else startBle()
+        val isConnected = if (wifiFallback == null) status.value else bleStatus.value
+        if (isConnected == WebsocketStatus.CONNECTED) return
+        val isBleEnough = synchronized(lock) {
+            this.isBusy = isBusy
+            !isBusy && !isBleWanted && !isBleRefused
+        }
+        when {
+            isBusy -> {
+                stopBle()
+                wifiFallback?.useNow()
+            }
+
+            isBleEnough -> {
+                wifiFallback?.holdBack()
+                wifiFallback?.useLater()
+            }
+
+            status.value != WebsocketStatus.CONNECTED -> startBle()
+        }
     }
 
     override suspend fun requestOverBle(data: ByteArray, timeout: Duration, onProgress: (Int) -> Unit): BleMessage? {
@@ -276,6 +323,7 @@ class WifiOrBleConnection(
                 bleStatus.value = WebsocketStatus.CONNECTING
                 when (connection.connect()) {
                     BleStatus.CONNECTED -> {
+                        synchronized(lock) { isBleRefused = false }
                         _link.update { it.copy(needsRePairing = false) }
                         retryDelay = FIRST_BLE_RETRY_DELAY
                         serveBle(connection)
@@ -283,7 +331,9 @@ class WifiOrBleConnection(
 
                     BleStatus.NOT_PAIRED -> {
                         logger.i { "${connection.bleId} needs to be paired again" }
+                        synchronized(lock) { isBleRefused = true }
                         _link.value = ConnectionLink(needsRePairing = true)
+                        wifiFallback?.useNow()
                         return
                     }
 
@@ -317,6 +367,7 @@ class WifiOrBleConnection(
         // Before the state: whoever receives it can tell it came over BLE
         _link.value = ConnectionLink(transport = DeviceTransport.BLE, bleRssi = connection.rssi())
         bleStatus.value = WebsocketStatus.CONNECTED
+        wifiFallback?.holdBack()
         _incomingStateInfo.emit(stateInfo)
         ready.value = true
         val signal = launch {
@@ -330,6 +381,7 @@ class WifiOrBleConnection(
         signal.cancel()
         pushes.cancel()
         _link.update { it.copy(bleRssi = null) }
+        wifiFallback?.useLater()
     }
 
     private fun <T> decodeOrNull(message: BleMessage, serializer: KSerializer<T>): T? {
