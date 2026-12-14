@@ -10,9 +10,12 @@ struct WledDeviceWidgetEntry: TimelineEntry, Equatable, Sendable {
 }
 
 /// `AppIntentTimelineProvider` for `WledDeviceWidget`, resolving device state from
-/// `WledWidgetSnapshotStore` and refreshing over HTTP via `WledWidgetController`. This runs in the widget extension,
-/// which can't use Bluetooth: a state the app got over BLE is kept until the next regular refresh.
+/// `WledWidgetSnapshotStore` and refreshing over HTTP via `WledWidgetController`. A state the app got over BLE is kept
+/// until the next regular refresh.
 struct WledDeviceWidgetTimelineProvider: AppIntentTimelineProvider {
+    // This refresh uses WiFi only, unlike on Android: it runs in the widget extension, where Bluetooth is probably not
+    // available. Apple documents network requests for widgets, but we found nothing about Core Bluetooth.
+    // TODO: try it on a real iPhone: does CBCentralManager reach .poweredOn here? If so, refresh over BLE too.
     static let refreshIntervalSeconds: TimeInterval = 15 * 60
     static let freshSnapshotWindowSeconds: TimeInterval = 5
 
