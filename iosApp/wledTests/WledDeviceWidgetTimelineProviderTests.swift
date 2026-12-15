@@ -42,6 +42,9 @@ struct WledDeviceWidgetTimelineProviderTests {
             customName: customName
         )
         try await database.deviceRepository.insert(device: device)
+        if let bleId {
+            try await database.deviceRepository.updateBleId(macAddress: device.macAddress, bleId: bleId)
+        }
         return device
     }
 

@@ -101,7 +101,7 @@ final class DeviceUpdateInstallingViewModel {
                 return
             }
             status = .installing(versionName: assetName)
-            let response = try await updateService.installUpdate(skipValidation: skipValidation) { [weak self] percent in
+            let response = try await updateService.installUpdate(skipValidation: skipValidation) { @Sendable [weak self] percent in
                 let progress = Int(truncating: percent)
                 Task { @MainActor in
                     self?.showProgress(progress, versionName: assetName)

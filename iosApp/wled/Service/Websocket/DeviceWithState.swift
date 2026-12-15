@@ -76,7 +76,8 @@ final class DeviceWithState: Identifiable {
             websocketStatus: websocketStatus,
             updateVersionTag: availableUpdateVersion,
             link: link,
-            broadcast: broadcast
+            broadcast: broadcast,
+            connectionPreference: connectionPreference
         )
     }
 

@@ -20,7 +20,8 @@ struct DevicePartitionCacheTests {
             websocketStatus: .connected,
             updateVersionTag: nil,
             link: link,
-            broadcast: nil
+            broadcast: nil,
+            connectionPreference: .preferWifi
         )
     }
 

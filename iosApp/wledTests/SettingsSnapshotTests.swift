@@ -26,7 +26,8 @@ struct SettingsSnapshotTests {
     }
 
     @Test func testSettingsBluetoothOnlySnapshot() {
-        assertSettingsSnapshot(style: .light, bluetoothEnabled: true)
+        // Tall enough to show the Beta section, where the Bluetooth settings are
+        assertSettingsSnapshot(style: .light, bluetoothEnabled: true, height: 1400)
     }
 
     // MARK: - Helpers
@@ -36,6 +37,7 @@ struct SettingsSnapshotTests {
         holidayTheme: HolidayTheme? = nil,
         holidayThemeOverride: HolidayTheme? = nil,
         bluetoothEnabled: Bool = false,
+        height: CGFloat? = nil,
         fileID: StaticString = #fileID,
         file: StaticString = #filePath,
         testName: String = #function,
@@ -60,13 +62,15 @@ struct SettingsSnapshotTests {
         .environment(\.activeHolidayTheme, holidayTheme)
         .environment(\.holidayAnimationStaticTime, 2.4)
         .tint(holidayTheme?.accentColor)
+        var config = ViewImageConfig.iPhone13Pro
+        if let height { config.size = CGSize(width: config.size?.width ?? 390, height: height) }
 
         assertSnapshot(
             of: view,
             as: .image(
                 drawHierarchyInKeyWindow: true,
                 precision: 0.99,
-                layout: .device(config: .iPhone13Pro),
+                layout: .device(config: config),
                 traits: UITraitCollection(userInterfaceStyle: style)
             ),
             named: "1",

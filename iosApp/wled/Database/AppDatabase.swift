@@ -198,6 +198,7 @@ extension Repository: @retroactive @unchecked Sendable {}
 extension DevicesDatabase: @retroactive @unchecked Sendable {}
 extension DeviceConnectionManager: @retroactive @unchecked Sendable {}
 extension DeviceUpdateService: @retroactive @unchecked Sendable {}
+extension BleFirmwareSender: @retroactive @unchecked Sendable {}
 extension DeviceFirstContactService: @retroactive @unchecked Sendable {}
 extension AddressValidator: @retroactive @unchecked Sendable {}
 extension SoundSyncDeviceConfigService: @retroactive @unchecked Sendable {}
