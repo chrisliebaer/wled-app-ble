@@ -8,3 +8,6 @@ Reach boards running the WLED BLE usermod even when Wi-Fi can't. Turn on Bluetoo
 - A device on Bluetooth reconnects over Bluetooth right away when the app comes back from the background, and its open page stays open.
 - A paired board seen nearby connects over Bluetooth right away, without waiting for Wi-Fi to fail first.
 - The device's page can change the state over Bluetooth too (power, brightness, effects, ...).
+
+### Improved File Downloads
+Downloading backups and files from a device now opens a confirmation dialog showing the file size when available, letting you edit the filename (while keeping its extension intact) and choose a custom destination folder that is remembered for future downloads. Once saved, a snackbar confirms the exact filename and folder with a quick Share action.

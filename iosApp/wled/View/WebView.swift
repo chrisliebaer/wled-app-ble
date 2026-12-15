@@ -9,7 +9,9 @@ struct WebView: UIViewRepresentable {
     @Binding var reload: Bool
     @Binding var isError: Bool
     @Binding var isLoading: Bool
+    @Binding var isDownloading: Bool
     let downloadCompleted: (URL) -> Void
+    var downloadFailed: (Error) -> Void = { _ in }
 
     static let userAgentApplicationName = "wled-native/1"
 
@@ -108,10 +110,6 @@ struct WebView: UIViewRepresentable {
         coordinator.blePages.close()
     }
 
-    func onDownloadCompleted(_ filePathDestination: URL) {
-        downloadCompleted(filePathDestination)
-    }
-
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
     }
@@ -119,7 +117,7 @@ struct WebView: UIViewRepresentable {
 
 extension WebView {
     @MainActor
-    class Coordinator: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate {
+    class Coordinator: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate, UIDocumentPickerDelegate {
         /// WebKit error code (`WebKitErrorFrameLoadInterruptedByPolicyChange`) emitted when a navigation
         /// is converted into a `WKDownload` (e.g. exporting `presets.json` or `cfg.json` from WLED).
         nonisolated static let frameLoadInterruptedByPolicyChangeErrorCode = 102
@@ -128,7 +126,11 @@ extension WebView {
         var lastLoadedUrl: URL?
         let blePages = BlePageHandler()
         var isReloadPending = false
-        private var filePathDestination: URL?
+        private var activeDownloads: Set<ObjectIdentifier> = []
+        private var downloadDestinations: [ObjectIdentifier: URL] = [:]
+        private var exportedFileURL: URL?
+        private var isPresentingPicker = false
+        private var activeBleDownloads = 0
 
         init(_ parent: WebView) {
             self.parent = parent
@@ -189,22 +191,34 @@ extension WebView {
         }
 
         func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping @MainActor @Sendable (URL?) -> Void) {
-            filePathDestination = getDownloadPath(suggestedFilename as NSString)
-            Task { @MainActor in
-                completionHandler(filePathDestination)
+            do {
+                let destination = try Self.makeTemporaryDownloadURL(suggestedFilename: suggestedFilename)
+                downloadDestinations[ObjectIdentifier(download)] = destination
+                completionHandler(destination)
+            } catch {
+                _ = finishTrackingDownload(download)
+                completionHandler(nil)
+                parent.downloadFailed(error)
             }
         }
 
         func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
-            download.delegate = self
+            trackDownload(download)
         }
 
         func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
-            download.delegate = self
+            trackDownload(download)
         }
 
-        func download(_ download: WKDownload, didFailWithError: Error, resumeData: Data?) {
-            print("Failed to download: \(didFailWithError)")
+        func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+            if let destination = finishTrackingDownload(download) {
+                Self.removeTemporaryDownloadContainer(for: destination)
+            }
+            let nsError = error as NSError
+            guard !(nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled) else {
+                return
+            }
+            parent.downloadFailed(error)
         }
 
         func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
@@ -220,58 +234,94 @@ extension WebView {
         }
 
         func downloadDidFinish(_ download: WKDownload) {
-            guard let filePathDestination = filePathDestination else {
+            let id = ObjectIdentifier(download)
+            activeDownloads.remove(id)
+            guard let destination = downloadDestinations.removeValue(forKey: id) else {
+                updateDownloadingState()
                 return
             }
-            parent.onDownloadCompleted(filePathDestination)
-            cleanUp()
+            presentExportPicker(for: destination)
         }
 
-        /// `WKDownload` loads from the network only, so the app fetches and saves files of a page over BLE itself.
+        /// `WKDownload` loads from the network only, so the app fetches files of a page over BLE itself
+        /// and offers them in the same save sheet as other downloads.
         private func downloadOverBle(_ url: URL) {
+            activeBleDownloads += 1
+            updateDownloadingState()
             Task {
-                guard let file = await blePages.file(at: url),
-                      let destination = getDownloadPath(file.name as NSString) else {
-                    print("Failed to download over BLE")
-                    return
-                }
+                let file = await blePages.file(at: url)
+                activeBleDownloads -= 1
                 do {
-                    try file.content.write(to: destination)
-                    parent.onDownloadCompleted(destination)
+                    guard let file else { throw URLError(.resourceUnavailable, userInfo: [NSURLErrorFailingURLErrorKey: url]) }
+                    let destination = try Self.makeTemporaryDownloadURL(suggestedFilename: file.name)
+                    do {
+                        try file.content.write(to: destination)
+                    } catch {
+                        Self.removeTemporaryDownloadContainer(for: destination)
+                        throw error
+                    }
+                    presentExportPicker(for: destination)
                 } catch {
-                    print("Failed to save the download: \(error)")
+                    updateDownloadingState()
+                    parent.downloadFailed(error)
                 }
             }
         }
 
-        private func getDownloadPath(_ suggestedFilename: NSString, _ counter: Int = 0) -> URL? {
-            do {
-                guard let downloadDirectory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
-                    print("no document path")
-                    return nil
-                }
-                try FileManager.default.createDirectory(at: downloadDirectory, withIntermediateDirectories: true)
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            finishExport(savedURL: urls.first)
+        }
 
-                // Add "(x)" in case the file already exists
-                let pathExtension = suggestedFilename.pathExtension
-                let pathPrefix = suggestedFilename.deletingPathExtension
-                let counterSuffix = counter > 0 ? "(\(counter))" : ""
-                let fileName = "\(pathPrefix)\(counterSuffix).\(pathExtension)"
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            finishExport(savedURL: nil)
+        }
 
-                let path = downloadDirectory.appendingPathComponent(fileName)
-                if FileManager.default.fileExists(atPath: path.path) {
-                    return getDownloadPath(suggestedFilename, counter + 1)
-                }
+        private func trackDownload(_ download: WKDownload) {
+            download.delegate = self
+            activeDownloads.insert(ObjectIdentifier(download))
+            updateDownloadingState()
+        }
 
-                return path
-            } catch {
-                print(error)
-                return nil
+        private func finishTrackingDownload(_ download: WKDownload) -> URL? {
+            let id = ObjectIdentifier(download)
+            activeDownloads.remove(id)
+            updateDownloadingState()
+            return downloadDestinations.removeValue(forKey: id)
+        }
+
+        private func updateDownloadingState() {
+            parent.isDownloading = !activeDownloads.isEmpty || activeBleDownloads > 0 || isPresentingPicker
+        }
+
+        private func presentExportPicker(for fileURL: URL) {
+            guard let controller = topMostViewController() else {
+                Self.removeTemporaryDownloadContainer(for: fileURL)
+                updateDownloadingState()
+                return
+            }
+            if let previous = exportedFileURL {
+                Self.removeTemporaryDownloadContainer(for: previous)
+            }
+            exportedFileURL = fileURL
+            isPresentingPicker = true
+            updateDownloadingState()
+            let picker = UIDocumentPickerViewController(forExporting: [fileURL], asCopy: true)
+            picker.delegate = self
+            controller.present(picker, animated: true) { [weak self] in
+                self?.isPresentingPicker = false
+                self?.updateDownloadingState()
             }
         }
 
-        private func cleanUp() {
-            filePathDestination = nil
+        private func finishExport(savedURL: URL?) {
+            isPresentingPicker = false
+            updateDownloadingState()
+            guard let tempURL = exportedFileURL else { return }
+            exportedFileURL = nil
+            Self.removeTemporaryDownloadContainer(for: tempURL)
+            if let savedURL {
+                parent.downloadCompleted(savedURL)
+            }
         }
 
         // MARK: - WKUIDelegate JavaScript Alerts (Async)
@@ -386,5 +436,39 @@ extension WebView {
             return controller
         }
 
+    }
+}
+
+extension WebView.Coordinator {
+    nonisolated private static let temporaryDownloadFolderName = "wled-downloads"
+
+    nonisolated static func makeTemporaryDownloadURL(
+        suggestedFilename: String,
+        baseDirectory: URL = FileManager.default.temporaryDirectory
+    ) throws -> URL {
+        let safeFilename = sanitizedFilename(suggestedFilename)
+        let directory = baseDirectory
+            .appending(path: temporaryDownloadFolderName, directoryHint: .isDirectory)
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appending(path: safeFilename, directoryHint: .notDirectory)
+    }
+
+    nonisolated static func removeTemporaryDownloadContainer(for fileURL: URL) {
+        let container = fileURL.deletingLastPathComponent()
+        guard container.deletingLastPathComponent().lastPathComponent == temporaryDownloadFolderName else {
+            return
+        }
+        try? FileManager.default.removeItem(at: container)
+    }
+
+    nonisolated static func sanitizedFilename(_ rawFilename: String) -> String {
+        let normalized = rawFilename.replacing("\\", with: "/")
+        let candidate = (normalized as NSString).lastPathComponent
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if candidate.isEmpty || candidate == "." || candidate == ".." || candidate == "/" {
+            return "download"
+        }
+        return candidate
     }
 }

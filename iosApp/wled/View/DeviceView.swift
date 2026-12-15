@@ -22,12 +22,15 @@ struct DeviceView: View {
     var device: DeviceWithState
     var database: AppDatabase = .shared
 
-    @State var showDownloadFinished = false
+    @State private var savedFilename: String?
+    @State private var isShowingDownloadError = false
+    @State private var downloadErrorMessage = ""
     @State var shouldWebViewRefresh = false
     @State private var isWebViewError = false
     @State private var isWebViewLoading = false
     /// The address loaded now: the page stays when the connection is lost (see `devicePageUrl` in `:shared`).
     @State private var displayedPageUrl: String?
+    @State private var isWebViewDownloading = false
 
     var body: some View {
         ZStack {
@@ -37,23 +40,22 @@ struct DeviceView: View {
                     blePage: database.bleDevicePage(device: device.device),
                     reload: $shouldWebViewRefresh,
                     isError: $isWebViewError,
-                    isLoading: $isWebViewLoading
-                ) { _ in
-                    withAnimation {
-                        showDownloadFinished = true
-                    }
-                    Task {
-                        try? await Task.sleep(for: .seconds(3))
-                        guard !Task.isCancelled else { return }
+                    isLoading: $isWebViewLoading,
+                    isDownloading: $isWebViewDownloading,
+                    downloadCompleted: { savedURL in
                         withAnimation {
-                            showDownloadFinished = false
+                            savedFilename = savedURL.lastPathComponent
                         }
+                    },
+                    downloadFailed: { error in
+                        downloadErrorMessage = error.localizedDescription
+                        isShowingDownloadError = true
                     }
-                }
+                )
                 .opacity(isWebViewError ? 0 : 1)
                 .accessibilityHidden(isWebViewError)
                 .overlay(alignment: .top) {
-                    if isWebViewLoading && !isWebViewError {
+                    if (isWebViewLoading || isWebViewDownloading) && !isWebViewError {
                         IndeterminateProgressBar()
                     }
                 }
@@ -62,18 +64,10 @@ struct DeviceView: View {
             if isWebViewError {
                 DeviceErrorView(onRetry: refreshWebView)
             }
-
-            if showDownloadFinished {
-                VStack {
-                    Spacer()
-                    Label("Download Completed", systemImage: "checkmark.circle.fill")
-                        .font(.title3)
-                        .adaptiveToastSurface()
-                        .padding(.bottom)
-                }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .zIndex(1) // Ensures it stays on top during transition
-            }
+        }
+        .overlay(alignment: .bottom) {
+            downloadStatusToast
+                .animation(.default, value: isWebViewDownloading)
         }
         .navigationTitle(device.device.displayName)
         .navigationBarTitleDisplayMode(.inline)
@@ -101,7 +95,48 @@ struct DeviceView: View {
             isWebViewError = false
             displayedPageUrl = pageUrl
         }
+        .alert("Download failed", isPresented: $isShowingDownloadError) {
+        } message: {
+            Text(downloadErrorMessage)
+        }
+        .onChange(of: isWebViewDownloading) {
+            if isWebViewDownloading {
+                savedFilename = nil
+            }
+        }
         .toolbar { toolbar }
+    }
+
+    @ViewBuilder
+    private var downloadStatusToast: some View {
+        if isWebViewDownloading || savedFilename != nil {
+            Group {
+                if isWebViewDownloading {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Downloading…")
+                    }
+                } else if let savedFilename {
+                    Label("Saved \(savedFilename)", systemImage: "checkmark.circle.fill")
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .font(.callout.weight(.medium))
+            .adaptiveToastSurface()
+            .padding(.horizontal)
+            .padding(.bottom)
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .allowsHitTesting(false)
+            .task(id: savedFilename) {
+                guard savedFilename != nil, !isWebViewDownloading else { return }
+                try? await Task.sleep(for: .seconds(4))
+                guard !Task.isCancelled else { return }
+                withAnimation {
+                    savedFilename = nil
+                }
+            }
+        }
     }
 
     @ToolbarContentBuilder

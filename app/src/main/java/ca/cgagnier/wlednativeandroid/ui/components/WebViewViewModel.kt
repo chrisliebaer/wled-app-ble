@@ -5,6 +5,9 @@ import android.net.Uri
 import android.util.Log
 import android.webkit.ValueCallback
 import android.webkit.WebView
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -30,11 +33,17 @@ class WebViewViewModel(private val webViewHolder: WebViewHolder) : ViewModel() {
 
     val backQueue = ArrayDeque<String>(5)
     var displayedDevice: Device? = null
+    var pendingDownload: PendingDownload? by mutableStateOf(null)
+    var downloadFolder: DownloadFolder? by mutableStateOf(null)
+        private set
+    var downloadFeedback: DownloadFeedback? by mutableStateOf(null)
+        private set
 
     /** The address loaded for [displayedDevice]: Wi-Fi, or [blePageUrl] over BLE ([rememberDevicePageUrl]). */
     var displayedPageUrl: String? = null
 
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private var folderJob: Job? = null
 
     /** Answers the BLE page's POSTs ([BlePageBridge]) for the device shown now; set by [DeviceWebView]. */
     @Volatile
@@ -91,6 +100,33 @@ class WebViewViewModel(private val webViewHolder: WebViewHolder) : ViewModel() {
     fun onReceiveFileUploadResult(uris: Array<Uri>?) {
         filePathCallback?.onReceiveValue(uris)
         filePathCallback = null
+    }
+
+    fun updateDownloadFolder(load: suspend () -> DownloadFolder) {
+        folderJob?.cancel()
+        folderJob = viewModelScope.launch { downloadFolder = load() }
+    }
+
+    fun resetDownloadFolder(clear: suspend () -> Unit) {
+        folderJob?.cancel()
+        downloadFolder = DownloadFolder()
+        folderJob = viewModelScope.launch { clear() }
+    }
+
+    fun startDownload(fileName: String, execute: suspend () -> DownloadFeedback) {
+        pendingDownload = null
+        downloadFeedback = DownloadFeedback.InProgress(fileName)
+        viewModelScope.launch {
+            val result = execute()
+            if (result is DownloadFeedback.Failed && result.folderPermissionRevoked) {
+                downloadFolder = DownloadFolder()
+            }
+            downloadFeedback = result
+        }
+    }
+
+    fun dismissDownloadFeedback() {
+        downloadFeedback = null
     }
 
     override fun onCleared() {

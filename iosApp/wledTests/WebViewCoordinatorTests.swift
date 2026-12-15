@@ -152,6 +152,7 @@ struct WebViewCoordinatorTests {
             reload: Binding(get: { reload }, set: { reload = $0 }),
             isError: .constant(false),
             isLoading: .constant(false),
+            isDownloading: .constant(false),
             downloadCompleted: { _ in }
         )
         let coordinator = webView.makeCoordinator()
@@ -164,7 +165,68 @@ struct WebViewCoordinatorTests {
         #expect(coordinator.isReloadPending == true)
     }
 
+    // MARK: - Temporary Download Files
+
+    @Test(arguments: [
+        ("cfg.json", "cfg.json"),
+        ("README", "README"),
+        ("wled_cfg_mini sapin de noël.json", "wled_cfg_mini sapin de noël.json"),
+        ("../../etc/passwd", "passwd"),
+        ("..\\..\\backup.json", "backup.json"),
+        ("", "download"),
+        ("   ", "download"),
+        (".", "download"),
+        ("..", "download"),
+        ("/", "download")
+    ])
+    func sanitizedFilenameNormalizesPathsAndFallbacks(input: String, expected: String) {
+        #expect(WLED.WebView.Coordinator.sanitizedFilename(input) == expected)
+    }
+
+    @Test func makeTemporaryDownloadURLCreatesUniqueContainersAndPreservesFilename() throws {
+        let base = makeTemporaryBaseDirectory()
+        defer { try? FileManager.default.removeItem(at: base) }
+
+        let first = try WLED.WebView.Coordinator.makeTemporaryDownloadURL(suggestedFilename: "cfg.json", baseDirectory: base)
+        let second = try WLED.WebView.Coordinator.makeTemporaryDownloadURL(suggestedFilename: "cfg.json", baseDirectory: base)
+
+        #expect(first.lastPathComponent == "cfg.json")
+        #expect(second.lastPathComponent == "cfg.json")
+        #expect(first.deletingLastPathComponent() != second.deletingLastPathComponent())
+        #expect(FileManager.default.fileExists(atPath: first.deletingLastPathComponent().path(percentEncoded: false)))
+    }
+
+    @Test func removeTemporaryContainerDeletesWledDownloadDirectory() throws {
+        let base = makeTemporaryBaseDirectory()
+        defer { try? FileManager.default.removeItem(at: base) }
+
+        let tempFile = try WLED.WebView.Coordinator.makeTemporaryDownloadURL(suggestedFilename: "presets.json", baseDirectory: base)
+        try Data("{}".utf8).write(to: tempFile)
+
+        WLED.WebView.Coordinator.removeTemporaryDownloadContainer(for: tempFile)
+
+        #expect(!FileManager.default.fileExists(atPath: tempFile.deletingLastPathComponent().path(percentEncoded: false)))
+    }
+
+    @Test func removeTemporaryContainerPreservesFilesOutsideWledDownloads() throws {
+        let base = makeTemporaryBaseDirectory()
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
+
+        let outsideFile = base.appending(path: "keep.json", directoryHint: .notDirectory)
+        try Data("{}".utf8).write(to: outsideFile)
+
+        WLED.WebView.Coordinator.removeTemporaryDownloadContainer(for: outsideFile)
+
+        #expect(FileManager.default.fileExists(atPath: outsideFile.path(percentEncoded: false)))
+    }
+
     // MARK: - Helpers
+
+    private func makeTemporaryBaseDirectory() -> URL {
+        FileManager.default.temporaryDirectory
+            .appending(path: "wled-tests-\(UUID().uuidString)", directoryHint: .isDirectory)
+    }
 
     private final class SpyWKWebView: WKWebView {
         private(set) var loadCount = 0
@@ -184,6 +246,7 @@ struct WebViewCoordinatorTests {
             reload: .constant(false),
             isError: isError,
             isLoading: isLoading,
+            isDownloading: .constant(false),
             downloadCompleted: { _ in }
         )
         return webView.makeCoordinator()
