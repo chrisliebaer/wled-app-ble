@@ -21,12 +21,15 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import ca.cgagnier.wlednativeandroid.R
+import ca.cgagnier.wlednativeandroid.model.BleSignalLevel
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.WifiSignalLevel
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.repository.DeviceRepository
 import ca.cgagnier.wlednativeandroid.repository.UserPreferencesRepository
+import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
+import ca.cgagnier.wlednativeandroid.ui.components.showsBleSignal
 import ca.cgagnier.wlednativeandroid.ui.components.toIconRes
 import ca.cgagnier.wlednativeandroid.ui.theme.getColorFromDeviceState
 import ca.cgagnier.wlednativeandroid.util.MAX_BRIGHTNESS
@@ -56,6 +59,7 @@ class DeviceListScreen(carContext: CarContext) :
     KoinComponent {
     private val deviceRepository: DeviceRepository by inject()
     private val connection: CarConnection by inject()
+    private val connectionManager: DeviceConnectionManager by inject()
     private val userPreferencesRepository: UserPreferencesRepository by inject()
 
     /** Leave out the devices that didn't answer (a setting); they come back once they answer again. */
@@ -224,8 +228,8 @@ class DeviceListScreen(carContext: CarContext) :
     }
 
     /**
-     * The device's name followed by how it is reached (Wi-Fi for now), with its signal strength; only the name when
-     * it is [online] = false.
+     * The device's name followed by how it is reached (Wi-Fi or Bluetooth), with its signal strength; only the name
+     * when it is [online] = false.
      */
     private fun title(device: Device, name: String, online: Boolean = true): CarText {
         // Android Auto limit: the same text online and offline: the car counts a changed row title (spans aside) as a
@@ -241,9 +245,13 @@ class DeviceListScreen(carContext: CarContext) :
         return CarText.create(text)
     }
 
-    /** Full bars until the signal is known. */
-    private fun signalIcon(device: Device): Int =
-        signals[device.macAddress]?.toIconRes() ?: R.drawable.twotone_signal_wifi_3_bar_24
+    /** As on the phone's device list ([showsBleSignal]); full Wi-Fi bars until the Wi-Fi signal is known. */
+    private fun signalIcon(device: Device): Int {
+        val live = connectionManager.allDevicesWithState.value
+            .firstOrNull { it.device.macAddress == device.macAddress }
+        if (live?.showsBleSignal() == true) return BleSignalLevel.fromRssi(live.bleRssi).toIconRes()
+        return signals[device.macAddress]?.toIconRes() ?: R.drawable.twotone_signal_wifi_3_bar_24
+    }
 
     /**
      * "Preset: … · Effect: … · Palette: …": the active preset (a running playlist rather than the preset it plays,

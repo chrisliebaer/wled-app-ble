@@ -31,13 +31,16 @@ internal fun WifiSignalLevel.toIconRes(): Int = when (this) {
     WifiSignalLevel.NONE -> R.drawable.twotone_signal_wifi_0_bar_24
 }
 
+/** Whether the device's Bluetooth signal is shown instead of its Wi-Fi signal: it's reached over BLE or in range. */
+fun DeviceWithState.showsBleSignal(): Boolean = isNearby || (isOnline && link.transport == DeviceTransport.BLE)
+
 /**
- * The Wi-Fi signal, or the Bluetooth signal while the device is reached over BLE or in its range. Offline, both are
- * shown as not connected if the device is paired over BLE.
+ * The Wi-Fi signal, or the Bluetooth signal while the device is reached over BLE or in its range ([showsBleSignal]).
+ * Offline, both are shown as not connected if the device is paired over BLE.
  */
 @Composable
 fun deviceNetworkStrengthImage(device: DeviceWithState, modifier: Modifier = Modifier) {
-    if (device.isNearby || (device.isOnline && device.link.transport == DeviceTransport.BLE)) {
+    if (device.showsBleSignal()) {
         BleLinkStrengthImage(device.bleRssi, modifier)
         return
     }
