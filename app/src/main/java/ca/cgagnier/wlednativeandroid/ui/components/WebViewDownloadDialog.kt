@@ -71,6 +71,8 @@ fun WebViewDownloadOverlay(webViewViewModel: WebViewViewModel, snackbarModifier:
     val ioDispatcher: CoroutineDispatcher = koinInject(qualifier = IO_DISPATCHER)
     val pendingDownload = webViewViewModel.pendingDownload
     val folder = webViewViewModel.downloadFolder
+    // Read when the download starts: the page sets it once it loads over BLE
+    val bleLoader = { webViewViewModel.blePageLoader }
     val feedback = webViewViewModel.downloadFeedback
 
     LaunchedEffect(Unit) {
@@ -94,7 +96,7 @@ fun WebViewDownloadOverlay(webViewViewModel: WebViewViewModel, snackbarModifier:
             onConfirm = { fileName ->
                 webViewViewModel.startDownload(fileName) {
                     withContext(ioDispatcher) {
-                        downloadAndSaveFile(appContext, httpClient, pendingDownload, fileName, folder, webViewViewModel.blePageLoader)
+                        downloadAndSaveFile(appContext, httpClient, pendingDownload, fileName, folder, bleLoader())
                     }
                 }
             },

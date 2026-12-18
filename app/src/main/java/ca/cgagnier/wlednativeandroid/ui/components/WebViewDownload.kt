@@ -120,8 +120,15 @@ internal fun decodeBase64DataUri(url: String): DataUriDecodeResult {
     }
 }
 
-/** @param bleLoader Answers the addresses of a page loaded over BLE ([isBlePageHost]); other addresses use [httpClient]. */
-internal suspend fun fetchDownloadBytes(httpClient: HttpClient, url: String, bleLoader: BlePageLoader? = null): ByteArray {
+/**
+ * @param bleLoader Answers the addresses of a page loaded over BLE ([isBlePageHost]); other addresses use
+ * [httpClient].
+ */
+internal suspend fun fetchDownloadBytes(
+    httpClient: HttpClient,
+    url: String,
+    bleLoader: BlePageLoader? = null,
+): ByteArray {
     val bleUri = bleLoader?.let { url.toUri() }?.takeIf { isBlePageHost(it.host) }
     if (bleLoader != null && bleUri != null) {
         val response = bleLoader.load("GET", bleUri.pathAndQuery)
@@ -233,6 +240,7 @@ fun clearPersistedDownloadFolders(context: Context, except: Uri? = null) {
 }
 
 @RequiresApi(Build.VERSION_CODES.Q)
+@Suppress("LongParameterList")
 suspend fun downloadAndSaveFile(
     context: Context,
     httpClient: HttpClient,
