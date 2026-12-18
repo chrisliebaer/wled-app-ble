@@ -72,6 +72,7 @@ fun Settings(navigateUp: () -> Unit, viewModel: SettingsViewModel = koinViewMode
                 }
             },
             setConnectionPreference = { viewModel.setConnectionPreference(it) },
+            setHideOfflineInCar = { viewModel.setHideOfflineInCar(it) },
         )
     }
     SettingsContent(
@@ -100,6 +101,7 @@ data class SettingsActions(
     val setSoundSyncBetaEnabled: (Boolean) -> Unit = {},
     val setBluetoothEnabled: (Boolean) -> Unit = {},
     val setConnectionPreference: (ConnectionPreference) -> Unit = {},
+    val setHideOfflineInCar: (Boolean) -> Unit = {},
 )
 
 @Composable
@@ -365,6 +367,12 @@ fun BetaOptions(settingsState: SettingsState, isBluetoothPermissionDenied: Boole
                 checked = settingsState.isSoundSyncBetaEnabled,
                 onCheckedChange = actions.setSoundSyncBetaEnabled,
                 description = stringResource(R.string.sound_sync_beta_setting_description),
+            )
+            SwitchRow(
+                label = stringResource(R.string.hide_offline_in_car),
+                checked = settingsState.hideOfflineInCar,
+                onCheckedChange = actions.setHideOfflineInCar,
+                description = stringResource(R.string.hide_offline_in_car_description),
             )
             BluetoothOptions(settingsState, isBluetoothPermissionDenied, actions)
         }

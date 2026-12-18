@@ -22,6 +22,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import okio.Buffer
 import okio.FileSystem
 import okio.Path
@@ -45,6 +47,34 @@ interface DeviceApi {
 
     @Throws(Exception::class)
     suspend fun postJson(state: JsonPost): ApiResponse<State>
+
+    /** Sends a JSON API command as it is (for example a macro preset's contents); the answer is the new state. */
+    @Throws(Exception::class)
+    suspend fun postCommand(command: JsonObject): ApiResponse<State>
+
+    /** The device's presets.json: each preset by its id (as text), with its name in "n". */
+    @Throws(Exception::class)
+    suspend fun getPresets(): ApiResponse<JsonObject>
+
+    /** The device's effect names; an effect's id is its position. */
+    @Throws(Exception::class)
+    suspend fun getEffects(): ApiResponse<List<String>>
+
+    /** The device's palette names; a palette's id is its position. */
+    @Throws(Exception::class)
+    suspend fun getPalettes(): ApiResponse<List<String>>
+
+    /** The device's effect metadata (sliders;colors;palette;flags;defaults); an effect's id is its position. */
+    @Throws(Exception::class)
+    suspend fun getEffectData(): ApiResponse<List<String>>
+
+    /**
+     * One page of the palettes' colors, as the web UI uses them for its previews: "m" is the last page, and "p" has
+     * each palette by id, as color stops [position, red, green, blue] or as "r" (random) and "c1".."c3" (the
+     * segment's colors).
+     */
+    @Throws(Exception::class)
+    suspend fun getPaletteColors(page: Int): ApiResponse<JsonObject>
 
     @Throws(Exception::class)
     suspend fun updateDevice(
@@ -121,6 +151,78 @@ class KtorDeviceApi(
         }
         return if (response.status.isSuccess()) {
             ApiResponse(code = response.status.value, body = response.body<State>())
+        } else {
+            ApiResponse(code = response.status.value, errorBody = response.bodyAsText())
+        }
+    }
+
+    @Throws(Exception::class)
+    override suspend fun postCommand(command: JsonObject): ApiResponse<State> {
+        val response = httpClient.post(normalizeUrl("json/state")) {
+            applyTimeout()
+            contentType(ContentType.Application.Json)
+            // "v" asks for the new state in the answer
+            setBody(JsonObject(command + ("v" to JsonPrimitive(true))))
+        }
+        return if (response.status.isSuccess()) {
+            ApiResponse(code = response.status.value, body = response.body<State>())
+        } else {
+            ApiResponse(code = response.status.value, errorBody = response.bodyAsText())
+        }
+    }
+
+    @Throws(Exception::class)
+    override suspend fun getPresets(): ApiResponse<JsonObject> {
+        val response = httpClient.get(normalizeUrl("presets.json")) {
+            applyTimeout()
+        }
+        return if (response.status.isSuccess()) {
+            ApiResponse(code = response.status.value, body = response.body<JsonObject>())
+        } else {
+            ApiResponse(code = response.status.value, errorBody = response.bodyAsText())
+        }
+    }
+
+    @Throws(Exception::class)
+    override suspend fun getPalettes(): ApiResponse<List<String>> {
+        val response = httpClient.get(normalizeUrl("json/pal")) {
+            applyTimeout()
+        }
+        return if (response.status.isSuccess()) {
+            ApiResponse(code = response.status.value, body = response.body<List<String>>())
+        } else {
+            ApiResponse(code = response.status.value, errorBody = response.bodyAsText())
+        }
+    }
+
+    override suspend fun getPaletteColors(page: Int): ApiResponse<JsonObject> {
+        val response = httpClient.get(normalizeUrl("json/palx?page=$page")) {
+            applyTimeout()
+        }
+        return if (response.status.isSuccess()) {
+            ApiResponse(code = response.status.value, body = response.body<JsonObject>())
+        } else {
+            ApiResponse(code = response.status.value, errorBody = response.bodyAsText())
+        }
+    }
+
+    override suspend fun getEffects(): ApiResponse<List<String>> {
+        val response = httpClient.get(normalizeUrl("json/eff")) {
+            applyTimeout()
+        }
+        return if (response.status.isSuccess()) {
+            ApiResponse(code = response.status.value, body = response.body<List<String>>())
+        } else {
+            ApiResponse(code = response.status.value, errorBody = response.bodyAsText())
+        }
+    }
+
+    override suspend fun getEffectData(): ApiResponse<List<String>> {
+        val response = httpClient.get(normalizeUrl("json/fxdata")) {
+            applyTimeout()
+        }
+        return if (response.status.isSuccess()) {
+            ApiResponse(code = response.status.value, body = response.body<List<String>>())
         } else {
             ApiResponse(code = response.status.value, errorBody = response.bodyAsText())
         }

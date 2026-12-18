@@ -23,7 +23,8 @@
   "holidayThemesEnabled": true,
   "holidayThemeOverride": null,
   "bluetoothEnabled": false,
-  "connectionPreference": "PreferWifi"
+  "connectionPreference": "PreferWifi",
+  "hideOfflineInCar": false
 }
 ╔═ migrate_withV0LegacyProto_setsExpectedDefaultsAndResetsDataSharingFlags ═╗
 {
@@ -50,6 +51,7 @@
   "holidayThemesEnabled": true,
   "holidayThemeOverride": null,
   "bluetoothEnabled": false,
-  "connectionPreference": "PreferWifi"
+  "connectionPreference": "PreferWifi",
+  "hideOfflineInCar": false
 }
 ╔═ [end of file] ═╗

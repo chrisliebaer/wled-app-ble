@@ -23,7 +23,8 @@
   "holidayThemesEnabled": true,
   "holidayThemeOverride": null,
   "bluetoothEnabled": false,
-  "connectionPreference": "PreferWifi"
+  "connectionPreference": "PreferWifi",
+  "hideOfflineInCar": false
 }
 ╔═ readFrom_partialJson_usesDefaultValuesForMissingFields ═╗
 {
@@ -50,7 +51,8 @@
   "holidayThemesEnabled": true,
   "holidayThemeOverride": null,
   "bluetoothEnabled": false,
-  "connectionPreference": "PreferWifi"
+  "connectionPreference": "PreferWifi",
+  "hideOfflineInCar": false
 }
 ╔═ readFrom_unknownKeys_ignoresThemGracefully ═╗
 {
@@ -77,7 +79,8 @@
   "holidayThemesEnabled": true,
   "holidayThemeOverride": null,
   "bluetoothEnabled": false,
-  "connectionPreference": "PreferWifi"
+  "connectionPreference": "PreferWifi",
+  "hideOfflineInCar": false
 }
 ╔═ roundTrip_serializesAndDeserializesCorrectly ═╗
 {
@@ -104,6 +107,7 @@
   "holidayThemesEnabled": false,
   "holidayThemeOverride": "WinterHolidays",
   "bluetoothEnabled": false,
-  "connectionPreference": "PreferWifi"
+  "connectionPreference": "PreferWifi",
+  "hideOfflineInCar": false
 }
 ╔═ [end of file] ═╗

@@ -53,6 +53,7 @@ class SettingsViewModelTest {
         every { preferencesRepository.soundSyncBetaEnabled } returns soundSyncBetaEnabledFlow
         every { preferencesRepository.bluetoothEnabled } returns bluetoothEnabledFlow
         every { preferencesRepository.connectionPreference } returns connectionPreferenceFlow
+        every { preferencesRepository.hideOfflineInCar } returns flowOf(false)
     }
 
     @AfterEach

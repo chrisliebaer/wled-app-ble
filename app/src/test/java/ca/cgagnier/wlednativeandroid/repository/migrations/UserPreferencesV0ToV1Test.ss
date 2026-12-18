@@ -23,6 +23,7 @@
   "holidayThemesEnabled": true,
   "holidayThemeOverride": null,
   "bluetoothEnabled": false,
-  "connectionPreference": "PreferWifi"
+  "connectionPreference": "PreferWifi",
+  "hideOfflineInCar": false
 }
 ╔═ [end of file] ═╗

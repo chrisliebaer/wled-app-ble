@@ -63,6 +63,9 @@ class UserPreferencesRepository(private val dataStore: DataStore<UserPreferences
         it.holidayThemeOverride
     }.distinctUntilChanged()
 
+    /** Whether Android Auto leaves out the devices that don't answer. */
+    val hideOfflineInCar: Flow<Boolean> = dataStore.data.map { it.hideOfflineInCar }.distinctUntilChanged()
+
     suspend fun updateThemeMode(themeSettings: ThemeSettings) {
         logger.d { "updateThemeMode" }
         dataStore.updateData {
@@ -239,6 +242,16 @@ class UserPreferencesRepository(private val dataStore: DataStore<UserPreferences
         dataStore.updateData {
             it.copy(
                 holidayThemeOverride = override,
+                dateLastWritten = currentTimeMillis(),
+            )
+        }
+    }
+
+    suspend fun updateHideOfflineInCar(hide: Boolean) {
+        logger.d { "updateHideOfflineInCar" }
+        dataStore.updateData {
+            it.copy(
+                hideOfflineInCar = hide,
                 dateLastWritten = currentTimeMillis(),
             )
         }

@@ -45,6 +45,8 @@ class SettingsViewModel(
         state.copy(isBluetoothEnabled = enabled)
     }.combine(preferencesRepository.connectionPreference) { state, preference ->
         state.copy(connectionPreference = preference)
+    }.combine(preferencesRepository.hideOfflineInCar) { state, hide ->
+        state.copy(hideOfflineInCar = hide)
     }.stateIn(viewModelScope, WhileSubscribed(STATE_FLOW_TIMEOUT_MS), SettingsState())
 
     fun setAutoDiscover(enabled: Boolean) = viewModelScope.launch(ioDispatcher) {
@@ -71,6 +73,9 @@ class SettingsViewModel(
     fun setHolidayThemeOverride(override: HolidayTheme?) = viewModelScope.launch(ioDispatcher) {
         preferencesRepository.updateHolidayThemeOverride(override)
     }
+    fun setHideOfflineInCar(hide: Boolean) = viewModelScope.launch(ioDispatcher) {
+        preferencesRepository.updateHideOfflineInCar(hide)
+    }
     fun setSoundSyncBetaEnabled(enabled: Boolean) {
         if (!enabled) {
             soundSyncManager.stop()
@@ -89,6 +94,7 @@ data class SettingsState(
     val theme: ThemeSettings = ThemeSettings.Auto,
     val isHolidayThemesEnabled: Boolean = true,
     val holidayThemeOverride: HolidayTheme? = null,
+    val hideOfflineInCar: Boolean = false,
     val isSoundSyncBetaEnabled: Boolean = false,
     val isBluetoothEnabled: Boolean = false,
     val connectionPreference: ConnectionPreference = ConnectionPreference.PreferWifi,

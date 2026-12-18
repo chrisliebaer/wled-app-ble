@@ -102,6 +102,23 @@
             </intent-filter>
         </activity>
 
+        <!-- Android Auto: device list and controls (Car App Library, IoT category) -->
+        <service
+            android:name=".car.WledCarAppService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.IOT" />
+            </intent-filter>
+        </service>
+
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="7" />
+
         <!-- Device Controls (Quick Access) service for Android 11+ -->
         <service
             android:name=".service.controls.WledControlsService"
