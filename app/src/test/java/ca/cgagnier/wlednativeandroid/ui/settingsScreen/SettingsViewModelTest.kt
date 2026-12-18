@@ -48,6 +48,7 @@ class SettingsViewModelTest {
         every { preferencesRepository.holidayThemesEnabled } returns holidayThemesEnabledFlow
         every { preferencesRepository.holidayThemeOverride } returns holidayThemeOverrideFlow
         every { preferencesRepository.soundSyncBetaEnabled } returns soundSyncBetaEnabledFlow
+        every { preferencesRepository.hideOfflineInCar } returns flowOf(false)
     }
 
     @AfterEach

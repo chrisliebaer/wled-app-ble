@@ -54,6 +54,7 @@ fun Settings(navigateUp: () -> Unit, viewModel: SettingsViewModel = koinViewMode
             setHolidayThemesEnabled = { viewModel.setHolidayThemesEnabled(it) },
             setHolidayThemeOverride = { viewModel.setHolidayThemeOverride(it) },
             setSoundSyncBetaEnabled = { viewModel.setSoundSyncBetaEnabled(it) },
+            setHideOfflineInCar = { viewModel.setHideOfflineInCar(it) },
         )
     }
     SettingsContent(
@@ -76,6 +77,7 @@ data class SettingsActions(
     val setHolidayThemesEnabled: (Boolean) -> Unit = {},
     val setHolidayThemeOverride: (HolidayTheme?) -> Unit = {},
     val setSoundSyncBetaEnabled: (Boolean) -> Unit = {},
+    val setHideOfflineInCar: (Boolean) -> Unit = {},
 )
 
 @Composable
@@ -131,6 +133,8 @@ fun SettingsContent(
                     BetaOptions(
                         isSoundSyncBetaEnabled = settingsState.isSoundSyncBetaEnabled,
                         setSoundSyncBetaEnabled = actions.setSoundSyncBetaEnabled,
+                        hideOfflineInCar = settingsState.hideOfflineInCar,
+                        setHideOfflineInCar = actions.setHideOfflineInCar,
                     )
                 },
             )
@@ -321,7 +325,12 @@ fun HolidayThemeOptions(
 }
 
 @Composable
-fun BetaOptions(isSoundSyncBetaEnabled: Boolean, setSoundSyncBetaEnabled: (Boolean) -> Unit = {}) {
+fun BetaOptions(
+    isSoundSyncBetaEnabled: Boolean,
+    setSoundSyncBetaEnabled: (Boolean) -> Unit = {},
+    hideOfflineInCar: Boolean = false,
+    setHideOfflineInCar: (Boolean) -> Unit = {},
+) {
     Card(
         modifier = Modifier
             .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -339,6 +348,12 @@ fun BetaOptions(isSoundSyncBetaEnabled: Boolean, setSoundSyncBetaEnabled: (Boole
                 checked = isSoundSyncBetaEnabled,
                 onCheckedChange = setSoundSyncBetaEnabled,
                 description = stringResource(R.string.sound_sync_beta_setting_description),
+            )
+            SwitchRow(
+                label = stringResource(R.string.hide_offline_in_car),
+                checked = hideOfflineInCar,
+                onCheckedChange = setHideOfflineInCar,
+                description = stringResource(R.string.hide_offline_in_car_description),
             )
         }
     }

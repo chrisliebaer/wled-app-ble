@@ -1,0 +1,115 @@
+package ca.cgagnier.wlednativeandroid.car
+
+import android.content.Context
+import android.graphics.Color
+import ca.cgagnier.wlednativeandroid.R
+import ca.cgagnier.wlednativeandroid.model.Device
+import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
+import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
+import co.touchlab.kermit.Logger
+import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
+
+private val logger = Logger.withTag("car.Requests")
+
+/** How often the states are read again while a car screen is shown. */
+internal const val POLL_INTERVAL_MS = 5_000L
+
+private const val RGB_MAX = 255
+private const val RGB_CHANNELS = 3
+
+/** Runs a request to the device at [address]; null when it doesn't answer. */
+internal suspend fun <T> reach(address: String, request: suspend () -> T?): T? = try {
+    request()
+} catch (e: CancellationException) {
+    throw e
+} catch (
+    // Network boundary: any failure means the device isn't reachable now
+    @Suppress("TooGenericExceptionCaught")
+    e: Exception,
+) {
+    logger.w(e) { "No answer from $address" }
+    null
+}
+
+/** The only call that changes a device: the new state, or null without an answer. */
+internal suspend fun DeviceApiFactory.send(device: Device, patch: JsonPost): State? =
+    reach(device.address) { create(device).postJson(patch.copy(verbose = true)).body }
+
+/**
+ * Runs a macro by sending its command rather than its id: WLED ignores a request for the preset that is already
+ * active (json.cpp), so a macro that toggles power would only work every other time.
+ */
+internal suspend fun DeviceApiFactory.run(device: Device, macro: CarPreset): State? =
+    reach(device.address) { create(device).postCommand(macro.command).body }
+
+internal fun Device.carName(): String = customName.ifBlank { originalName.ifBlank { address } }
+
+/**
+ * A preset as the car shows it: its id and name, and its first segment's effect, palette and colors; or the
+ * presets a playlist plays, by id. [content] is the preset as saved.
+ */
+internal data class CarPreset(
+    val id: Int,
+    val name: String,
+    val effect: Int? = null,
+    val palette: Int? = null,
+    val colors: List<Int> = emptyList(),
+    val playlist: List<Int> = emptyList(),
+    val content: JsonObject = JsonObject(emptyMap()),
+) {
+    /** A macro: a preset with an API command (power, brightness, ...) rather than a light setting or a playlist. */
+    val isMacro: Boolean get() = playlist.isEmpty() && "seg" !in content
+
+    /** A macro's command, without the preset's name and quick-load label. */
+    val command: JsonObject get() = JsonObject(content - "n" - "ql")
+}
+
+/** The named presets in a presets.json, by id; preset 0 is an empty placeholder. */
+internal fun JsonObject.carPresets(): List<CarPreset> = entries.mapNotNull { (key, value) ->
+    val id = key.toIntOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+    val preset = value as? JsonObject ?: return@mapNotNull null
+    val name = preset["n"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+    val segment = (preset["seg"] as? JsonArray)?.firstOrNull() as? JsonObject
+    val playlist = ((preset["playlist"] as? JsonObject)?.get("ps") as? JsonArray).orEmpty()
+        .mapNotNull { it.jsonPrimitive.intOrNull }
+    CarPreset(
+        id,
+        name,
+        effect = segment?.get("fx")?.jsonPrimitive?.intOrNull,
+        palette = segment?.get("pal")?.jsonPrimitive?.intOrNull,
+        colors = (segment?.get("col") as? JsonArray).orEmpty().map { it.rgbColor() },
+        playlist = playlist,
+        content = preset,
+    )
+}.sortedBy { it.id }
+
+/** Preset names by id from a presets.json. */
+internal fun JsonObject.presetNames(): Map<Int, String> = carPresets().associate { it.id to it.name }
+
+/** A color [red, green, blue(, white)] as a color int; black when it can't be read. */
+private fun JsonElement.rgbColor(): Int {
+    val channels = (this as? JsonArray)?.map { it.jsonPrimitive.intOrNull?.coerceIn(0, RGB_MAX) ?: 0 }.orEmpty()
+    return if (channels.size >= RGB_CHANNELS) Color.rgb(channels[0], channels[1], channels[2]) else Color.BLACK
+}
+
+/** A picker's header: the device's name and the picker's name ([page], a string resource). */
+internal fun Context.pageTitle(device: Device, page: Int): String = pageTitle(device, getString(page))
+
+/** A picker's header: the device's name and the picker's name ([page]). */
+internal fun Context.pageTitle(device: Device, page: String): String =
+    getString(R.string.car_page_title, device.carName(), page)
+
+private const val PERCENT = 100
+
+/** A WLED brightness (0..255) in percent, rounded. */
+internal fun briPercent(bri: Int): Int = (bri * PERCENT + FULL_BRI / 2) / FULL_BRI
+
+/** A brightness in percent as a WLED brightness (0..255), rounded. */
+internal fun percentBri(percent: Int): Int = (percent * FULL_BRI + PERCENT / 2) / PERCENT

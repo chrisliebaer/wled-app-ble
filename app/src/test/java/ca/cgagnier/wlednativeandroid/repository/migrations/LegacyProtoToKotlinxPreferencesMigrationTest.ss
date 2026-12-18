@@ -21,7 +21,8 @@
   "soundSyncTargetMacs": [],
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": true,
-  "holidayThemeOverride": null
+  "holidayThemeOverride": null,
+  "hideOfflineInCar": false
 }
 ╔═ migrate_withV0LegacyProto_setsExpectedDefaultsAndResetsDataSharingFlags ═╗
 {
@@ -46,6 +47,7 @@
   "soundSyncTargetMacs": [],
   "soundSyncBetaEnabled": false,
   "holidayThemesEnabled": true,
-  "holidayThemeOverride": null
+  "holidayThemeOverride": null,
+  "hideOfflineInCar": false
 }
 ╔═ [end of file] ═╗

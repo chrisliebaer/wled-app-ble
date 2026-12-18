@@ -1,0 +1,14 @@
+<!-- The brightness icon of WLED's web UI (glyph U+E2A6 of its icon font), with the font's y axis flipped -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:scaleY="-1"
+        android:translateY="832">
+        <path
+            android:fillColor="@android:color/white"
+            android:pathData="M853,461 L995,320 L853,179 V-21 H653 L512,-163 L371,-21 H171 V179 L29,320 L171,461 V661 H371 L512,803 L653,661 H853 Z M512,64 Q565,64 612,84 Q658,104 693,139 Q728,174 748,220 Q768,267 768,320 Q768,373 748,420 Q728,466 693,501 Q658,536 612,556 Q565,576 512,576 Q459,576 412,556 Q366,536 331,501 Q296,466 276,420 Q256,373 256,320 Q256,267 276,220 Q296,174 331,139 Q366,104 412,84 Q459,64 512,64 Z M512,491 Q583,491 633,441 Q683,391 683,320 Q683,249 633,199 Q583,149 512,149 Q441,149 391,199 Q341,249 341,320 Q341,391 391,441 Q441,491 512,491 Z" />
+    </group>
+</vector>
