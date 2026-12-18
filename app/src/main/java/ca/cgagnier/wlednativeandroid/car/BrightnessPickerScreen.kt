@@ -13,6 +13,7 @@ import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
+import ca.cgagnier.wlednativeandroid.util.percentToBrightness
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -50,7 +51,7 @@ class BrightnessPickerScreen(carContext: CarContext, private val device: Device,
 
     private fun select(percent: Int) {
         lifecycleScope.launch {
-            deviceApiFactory.send(device, JsonPost(brightness = percentBri(percent)))
+            deviceApiFactory.send(device, JsonPost(brightness = percentToBrightness(percent.toFloat())))
             screenManager.pop()
         }
     }

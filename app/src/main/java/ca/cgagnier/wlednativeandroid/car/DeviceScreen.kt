@@ -18,11 +18,14 @@ import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
+import ca.cgagnier.wlednativeandroid.util.MAX_BRIGHTNESS
+import ca.cgagnier.wlednativeandroid.util.brightnessToPercent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import kotlin.math.roundToInt
 
 /**
  * One device: its brightness and power buttons in the header, and a row each for its color, effect, palette and
@@ -76,15 +79,15 @@ class DeviceScreen(carContext: CarContext, private val device: Device, initialSt
 
     override fun onGetTemplate(): Template {
         val current = state
-        val header = Header.Builder().setTitle(device.carName()).setStartHeaderAction(Action.BACK)
+        val header = Header.Builder().setTitle(carContext.carName(device)).setStartHeaderAction(Action.BACK)
         if (current != null) {
             val on = current.isOn == true
-            val full = on && (current.brightness ?: 0) >= FULL_BRI
+            val full = on && (current.brightness ?: 0) >= MAX_BRIGHTNESS
             // End actions are shown in the order added: brightness, then power at the far right
             header.addEndHeaderAction(
                 Action.Builder()
                     .setIcon(carContext.brightnessButtonPicture(full))
-                    .setOnClickListener { change(JsonPost(brightness = if (full) HALF_BRI else FULL_BRI)) }
+                    .setOnClickListener { change(JsonPost(brightness = if (full) HALF_BRI else MAX_BRIGHTNESS)) }
                     .build(),
             )
             header.addEndHeaderAction(
@@ -126,7 +129,7 @@ class DeviceScreen(carContext: CarContext, private val device: Device, initialSt
 
     private fun brightnessRow(current: State): Row {
         val on = current.isOn == true
-        val percent = current.brightness?.let(::briPercent)
+        val percent = current.brightness?.let { brightnessToPercent(it).roundToInt() }
         // The value is drawn under the symbol, as on the device list ("Off" while off)
         val label = percent?.takeIf { on }?.let { carContext.getString(R.string.car_text_brightness, it) }
             ?: carContext.getString(R.string.control_off)

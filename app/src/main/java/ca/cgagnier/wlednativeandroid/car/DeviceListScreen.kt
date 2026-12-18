@@ -30,6 +30,8 @@ import ca.cgagnier.wlednativeandroid.repository.UserPreferencesRepository
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.ui.components.toIconRes
 import ca.cgagnier.wlednativeandroid.ui.theme.getColorFromDeviceState
+import ca.cgagnier.wlednativeandroid.util.MAX_BRIGHTNESS
+import ca.cgagnier.wlednativeandroid.util.brightnessToPercent
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
@@ -37,6 +39,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import kotlin.math.roundToInt
 
 /** How long the app's devices stay unchanged before the list takes them. */
 private const val DEVICES_SETTLE_MS = 2000L
@@ -150,7 +153,7 @@ class DeviceListScreen(carContext: CarContext) :
             header.addEndHeaderAction(
                 Action.Builder()
                     .setIcon(carContext.brightnessButtonPicture(full))
-                    .setOnClickListener { dimAll(if (full) HALF_BRI else FULL_BRI) }
+                    .setOnClickListener { dimAll(if (full) HALF_BRI else MAX_BRIGHTNESS) }
                     .build(),
             )
             header.addEndHeaderAction(
@@ -202,7 +205,7 @@ class DeviceListScreen(carContext: CarContext) :
             brightness?.let {
                 carContext.getString(
                     R.string.car_text_brightness,
-                    briPercent(it),
+                    brightnessToPercent(it).roundToInt(),
                 )
             }
                 ?: carContext.getString(if (isOn) R.string.control_on else R.string.control_off)
@@ -293,7 +296,7 @@ class DeviceListScreen(carContext: CarContext) :
     /** All devices, or with offline devices hidden only those that answered (a null state means no answer). */
     private fun chooseRows(): List<RowKey> = devices.orEmpty()
         .filter { !hideOffline || states[it.macAddress] != null }
-        .map(::RowKey)
+        .map { RowKey(it.macAddress, carContext.carName(it)) }
 
     /** The devices the app shows. */
     private fun carDevices(found: List<Device>): List<Device> = found.filterNot { it.isHidden }
@@ -406,7 +409,7 @@ class DeviceListScreen(carContext: CarContext) :
     /** Whether every device that is on has full brightness; false when none is on. */
     private fun isFullBrightness(): Boolean {
         val on = devices.orEmpty().mapNotNull { states[it.macAddress] }.filter { it.isOn == true }
-        return on.isNotEmpty() && on.all { (it.brightness ?: 0) >= FULL_BRI }
+        return on.isNotEmpty() && on.all { (it.brightness ?: 0) >= MAX_BRIGHTNESS }
     }
 
     /** Sets every device that is on to [brightness]; the others stay off (a brightness would switch them on). */
@@ -438,6 +441,4 @@ class DeviceListScreen(carContext: CarContext) :
  * Android Auto limit: what a row shows of a device that the car compares when it counts screens: which device, and its
  * title.
  */
-private data class RowKey(val macAddress: String, val name: String) {
-    constructor(device: Device) : this(device.macAddress, device.carName())
-}
+private data class RowKey(val macAddress: String, val name: String)

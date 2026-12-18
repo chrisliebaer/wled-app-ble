@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Color
 import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
+import ca.cgagnier.wlednativeandroid.model.resolveDeviceName
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
@@ -49,7 +50,9 @@ internal suspend fun DeviceApiFactory.send(device: Device, patch: JsonPost): Sta
 internal suspend fun DeviceApiFactory.run(device: Device, macro: CarPreset): State? =
     reach(device.address) { create(device).postCommand(macro.command).body }
 
-internal fun Device.carName(): String = customName.ifBlank { originalName.ifBlank { address } }
+/** The device's name as the app shows it. */
+internal fun Context.carName(device: Device): String =
+    resolveDeviceName(device, getString(R.string.default_device_name))
 
 /**
  * A preset as the car shows it: its id and name, and its first segment's effect, palette and colors; or the
@@ -104,12 +107,4 @@ internal fun Context.pageTitle(device: Device, page: Int): String = pageTitle(de
 
 /** A picker's header: the device's name and the picker's name ([page]). */
 internal fun Context.pageTitle(device: Device, page: String): String =
-    getString(R.string.car_page_title, device.carName(), page)
-
-private const val PERCENT = 100
-
-/** A WLED brightness (0..255) in percent, rounded. */
-internal fun briPercent(bri: Int): Int = (bri * PERCENT + FULL_BRI / 2) / FULL_BRI
-
-/** A brightness in percent as a WLED brightness (0..255), rounded. */
-internal fun percentBri(percent: Int): Int = (percent * FULL_BRI + PERCENT / 2) / PERCENT
+    getString(R.string.car_page_title, carName(device), page)

@@ -48,7 +48,6 @@ internal const val POWER_OFF_COLOR = 0xFF8A8A8A.toInt()
 
 /** The brightness buttons: the two levels and their colors (dim and bright orange). */
 internal const val HALF_BRI = 128
-internal const val FULL_BRI = 255
 internal const val HALF_BRI_COLOR = 0xFF8C5400.toInt()
 internal const val FULL_BRI_COLOR = 0xFFFF9800.toInt()
 
