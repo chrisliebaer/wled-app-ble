@@ -7,7 +7,12 @@ import androidx.car.app.Screen
 import androidx.car.app.Session
 import androidx.car.app.constraints.ConstraintManager
 import androidx.car.app.validation.HostValidator
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import ca.cgagnier.wlednativeandroid.service.ShownScreens
 import co.touchlab.kermit.Logger
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.inject
 
 /** Android Auto entry point: the app's devices on the car screen (IoT category). */
 class WledCarAppService : CarAppService() {
@@ -24,7 +29,20 @@ class WledCarAppService : CarAppService() {
     override fun onCreateSession(): Session = WledCarSession()
 }
 
-class WledCarSession : Session() {
+class WledCarSession :
+    Session(),
+    KoinComponent {
+    private val shownScreens: ShownScreens by inject()
+
+    init {
+        // Started while the WLED car screen is shown, stopped when the driver switches to maps, music, ...
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = shownScreens.shown(ShownScreens.Where.Car)
+
+            override fun onStop(owner: LifecycleOwner) = shownScreens.hidden(ShownScreens.Where.Car)
+        })
+    }
+
     override fun onCreateScreen(intent: Intent): Screen {
         logHost()
         return DeviceListScreen(carContext)
