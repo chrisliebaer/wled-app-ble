@@ -2,6 +2,10 @@ package ca.cgagnier.wlednativeandroid.car
 
 import android.content.Context
 import android.graphics.Color
+import androidx.car.app.Screen
+import androidx.car.app.model.Action
+import androidx.car.app.model.CarIcon
+import androidx.core.graphics.drawable.IconCompat
 import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.resolveDeviceName
@@ -100,6 +104,12 @@ private fun JsonElement.rgbColor(): Int {
     val channels = (this as? JsonArray)?.map { it.jsonPrimitive.intOrNull?.coerceIn(0, RGB_MAX) ?: 0 }.orEmpty()
     return if (channels.size >= RGB_CHANNELS) Color.rgb(channels[0], channels[1], channels[2]) else Color.BLACK
 }
+
+/** A header button that goes straight back to the device list (the first screen). */
+internal fun Screen.homeAction(): Action = Action.Builder()
+    .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.outline_home_24)).build())
+    .setOnClickListener { screenManager.popToRoot() }
+    .build()
 
 /** A picker's header: the device's name and the picker's name ([page], a string resource). */
 internal fun Context.pageTitle(device: Device, page: Int): String = pageTitle(device, getString(page))

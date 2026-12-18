@@ -17,7 +17,6 @@ import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
-import ca.cgagnier.wlednativeandroid.util.MAX_BRIGHTNESS
 import ca.cgagnier.wlednativeandroid.util.brightnessToPercent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -81,14 +80,8 @@ class DeviceScreen(carContext: CarContext, private val device: Device, initialSt
         val header = Header.Builder().setTitle(carContext.carName(device)).setStartHeaderAction(Action.BACK)
         if (current != null) {
             val on = current.isOn == true
-            val full = on && (current.brightness ?: 0) >= MAX_BRIGHTNESS
-            // End actions are shown in the order added: brightness, then power at the far right
-            header.addEndHeaderAction(
-                Action.Builder()
-                    .setIcon(carContext.brightnessButtonPicture(full))
-                    .setOnClickListener { change(JsonPost(brightness = if (full) HALF_BRI else MAX_BRIGHTNESS)) }
-                    .build(),
-            )
+            // End actions are shown in the order added: home, then power at the far right
+            header.addEndHeaderAction(homeAction())
             header.addEndHeaderAction(
                 Action.Builder()
                     .setIcon(carContext.powerButtonPicture(on))

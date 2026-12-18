@@ -59,6 +59,7 @@ class PresetPickerScreen(
         val header = Header.Builder()
             .setTitle(carContext.pageTitle(device, R.string.car_preset_title))
             .setStartHeaderAction(Action.BACK)
+            .addEndHeaderAction(homeAction())
             .build()
         val template = ListTemplate.Builder().setHeader(header)
         val list = presets ?: return template.setLoading(true).build()

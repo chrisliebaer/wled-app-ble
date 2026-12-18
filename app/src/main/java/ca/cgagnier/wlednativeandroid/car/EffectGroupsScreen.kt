@@ -41,6 +41,7 @@ class EffectGroupsScreen(carContext: CarContext, private val device: Device, pri
         val header = Header.Builder()
             .setTitle(carContext.pageTitle(device, R.string.car_effect))
             .setStartHeaderAction(Action.BACK)
+            .addEndHeaderAction(homeAction())
             .build()
         val template = ListTemplate.Builder().setHeader(header)
         val list = groups ?: return template.setLoading(true).build()

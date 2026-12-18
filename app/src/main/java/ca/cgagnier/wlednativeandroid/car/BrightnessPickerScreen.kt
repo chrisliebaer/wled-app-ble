@@ -37,6 +37,7 @@ class BrightnessPickerScreen(carContext: CarContext, private val device: Device,
         val header = Header.Builder()
             .setTitle(carContext.pageTitle(device, R.string.car_brightness))
             .setStartHeaderAction(Action.BACK)
+            .addEndHeaderAction(homeAction())
             .build()
         val items = ItemList.Builder().setOnSelectedListener { select(BRIGHTNESS_STEPS[it]) }
         BRIGHTNESS_STEPS.forEach {

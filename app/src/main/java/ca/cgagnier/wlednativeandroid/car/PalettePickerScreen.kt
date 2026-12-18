@@ -51,6 +51,7 @@ class PalettePickerScreen(
         val header = Header.Builder()
             .setTitle(carContext.pageTitle(device, R.string.car_palette))
             .setStartHeaderAction(Action.BACK)
+            .addEndHeaderAction(homeAction())
             .build()
         val template = GridTemplate.Builder().setHeader(header)
         val list = names ?: return template.setLoading(true).build()

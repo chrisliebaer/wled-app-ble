@@ -40,6 +40,7 @@ class EffectPickerScreen(
         val header = Header.Builder()
             .setTitle(carContext.pageTitle(device, title))
             .setStartHeaderAction(Action.BACK)
+            .addEndHeaderAction(homeAction())
             .build()
         // "Other" closes the list: it is selected when the current effect is in another group.
         // Android Auto limit: a list of choices always has one selected

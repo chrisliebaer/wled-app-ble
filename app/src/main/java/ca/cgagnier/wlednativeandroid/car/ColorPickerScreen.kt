@@ -68,6 +68,7 @@ class ColorPickerScreen(carContext: CarContext, private val device: Device, priv
         val header = Header.Builder()
             .setTitle(carContext.pageTitle(device, R.string.car_color))
             .setStartHeaderAction(Action.BACK)
+            .addEndHeaderAction(homeAction())
             .build()
         val items = ItemList.Builder()
         QUICK_COLORS.forEachIndexed { index, (name, color) ->

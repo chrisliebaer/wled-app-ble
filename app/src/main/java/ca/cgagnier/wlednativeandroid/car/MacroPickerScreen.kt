@@ -51,6 +51,7 @@ class MacroPickerScreen(carContext: CarContext, private val device: Device) :
         val header = Header.Builder()
             .setTitle(carContext.pageTitle(device, R.string.car_macros))
             .setStartHeaderAction(Action.BACK)
+            .addEndHeaderAction(homeAction())
             .build()
         val template = GridTemplate.Builder().setHeader(header)
         val list = macros ?: return template.setLoading(true).build()
