@@ -16,7 +16,6 @@ import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.SegmentPost
-import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -60,7 +59,7 @@ private val RAINBOW = intArrayOf(
 class ColorPickerScreen(carContext: CarContext, private val device: Device, private val current: Int?) :
     Screen(carContext),
     KoinComponent {
-    private val deviceApiFactory: DeviceApiFactory by inject()
+    private val connection: CarConnection by inject()
 
     /** The color being set, shown as loading; -1 while Random is being set. */
     private var applying: Int? = null
@@ -111,7 +110,7 @@ class ColorPickerScreen(carContext: CarContext, private val device: Device, priv
         invalidate()
         lifecycleScope.launch {
             val rgb = listOf(Color.red(color), Color.green(color), Color.blue(color))
-            deviceApiFactory.send(device, JsonPost(segments = listOf(SegmentPost(colors = listOf(rgb)))))
+            connection.send(device, JsonPost(segments = listOf(SegmentPost(colors = listOf(rgb)))))
             screenManager.pop()
         }
     }

@@ -7,7 +7,6 @@ import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.resolveDeviceName
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
-import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
@@ -40,15 +39,15 @@ internal suspend fun <T> reach(address: String, request: suspend () -> T?): T? =
 }
 
 /** The only call that changes a device: the new state, or null without an answer. */
-internal suspend fun DeviceApiFactory.send(device: Device, patch: JsonPost): State? =
-    reach(device.address) { create(device).postJson(patch.copy(verbose = true)).body }
+internal suspend fun CarConnection.send(device: Device, patch: JsonPost): State? =
+    call(device) { postJson(patch.copy(verbose = true)).body }
 
 /**
  * Runs a macro by sending its command rather than its id: WLED ignores a request for the preset that is already
  * active (json.cpp), so a macro that toggles power would only work every other time.
  */
-internal suspend fun DeviceApiFactory.run(device: Device, macro: CarPreset): State? =
-    reach(device.address) { create(device).postCommand(macro.command).body }
+internal suspend fun CarConnection.run(device: Device, macro: CarPreset): State? =
+    call(device) { postCommand(macro.command).body }
 
 /** The device's name as the app shows it. */
 internal fun Context.carName(device: Device): String =

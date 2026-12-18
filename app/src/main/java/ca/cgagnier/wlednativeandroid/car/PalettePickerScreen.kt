@@ -13,7 +13,6 @@ import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.SegmentPost
-import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import org.koin.core.component.KoinComponent
@@ -31,7 +30,7 @@ class PalettePickerScreen(
     private val segmentColors: List<Int>,
 ) : Screen(carContext),
     KoinComponent {
-    private val deviceApiFactory: DeviceApiFactory by inject()
+    private val connection: CarConnection by inject()
 
     /** Null until read. */
     private var names: List<String>? = null
@@ -42,8 +41,8 @@ class PalettePickerScreen(
 
     init {
         lifecycleScope.launch {
-            names = CarDeviceData.palettes(deviceApiFactory, device).orEmpty()
-            stops = CarDeviceData.paletteStops(deviceApiFactory, device).orEmpty()
+            names = CarDeviceData.palettes(connection, device).orEmpty()
+            stops = CarDeviceData.paletteStops(connection, device).orEmpty()
             invalidate()
         }
     }
@@ -76,7 +75,7 @@ class PalettePickerScreen(
         applying = id
         invalidate()
         lifecycleScope.launch {
-            deviceApiFactory.send(device, JsonPost(segments = listOf(SegmentPost(palette = id))))
+            connection.send(device, JsonPost(segments = listOf(SegmentPost(palette = id))))
             screenManager.pop()
         }
     }

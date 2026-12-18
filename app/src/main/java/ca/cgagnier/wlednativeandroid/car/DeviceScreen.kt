@@ -17,7 +17,6 @@ import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
-import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.util.MAX_BRIGHTNESS
 import ca.cgagnier.wlednativeandroid.util.brightnessToPercent
 import kotlinx.coroutines.delay
@@ -35,7 +34,7 @@ import kotlin.math.roundToInt
 class DeviceScreen(carContext: CarContext, private val device: Device, initialState: State? = null) :
     Screen(carContext),
     KoinComponent {
-    private val deviceApiFactory: DeviceApiFactory by inject()
+    private val connection: CarConnection by inject()
 
     /** Null until the device answered once; the list's last state at first, so the screen opens with it. */
     private var state: State? = initialState
@@ -180,7 +179,7 @@ class DeviceScreen(carContext: CarContext, private val device: Device, initialSt
 
     private fun change(patch: JsonPost) {
         lifecycleScope.launch {
-            deviceApiFactory.send(device, patch)?.let { state = it }
+            connection.send(device, patch)?.let { state = it }
             invalidate()
         }
     }
@@ -188,7 +187,7 @@ class DeviceScreen(carContext: CarContext, private val device: Device, initialSt
     private suspend fun read() {
         // Without an answer the rows keep the last known values. Android Auto limit: rows that disappear count as a new
         // screen
-        val answer = deviceApiFactory.send(device, JsonPost()) ?: state
+        val answer = connection.send(device, JsonPost()) ?: state
         if (answer != state || !tried) {
             state = answer
             tried = true
@@ -197,8 +196,8 @@ class DeviceScreen(carContext: CarContext, private val device: Device, initialSt
     }
 
     private suspend fun readNames() {
-        CarDeviceData.presets(deviceApiFactory, device)
-        CarDeviceData.prefetch(deviceApiFactory, device)
+        CarDeviceData.presets(connection, device)
+        CarDeviceData.prefetch(connection, device)
         use(CarDeviceData.known(device))
         invalidate()
     }

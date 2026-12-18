@@ -1,7 +1,6 @@
 package ca.cgagnier.wlednativeandroid.car
 
 import ca.cgagnier.wlednativeandroid.model.Device
-import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.intOrNull
@@ -32,37 +31,37 @@ internal object CarDeviceData {
     }
 
     /** The device's presets.json, always read again (presets change); null without an answer. */
-    suspend fun presets(api: DeviceApiFactory, device: Device): JsonObject? =
-        reach(device.address) { api.create(device).getPresets().body }?.also { presets[device.macAddress] = it }
+    suspend fun presets(connection: CarConnection, device: Device): JsonObject? =
+        connection.call(device) { getPresets().body }?.also { presets[device.macAddress] = it }
 
     /** Reads what a device's screen and pickers show, so they open with it. */
-    suspend fun prefetch(api: DeviceApiFactory, device: Device) {
-        effects(api, device)
-        palettes(api, device)
-        effectData(api, device)
-        paletteStops(api, device)
+    suspend fun prefetch(connection: CarConnection, device: Device) {
+        effects(connection, device)
+        palettes(connection, device)
+        effectData(connection, device)
+        paletteStops(connection, device)
     }
 
-    suspend fun effects(api: DeviceApiFactory, device: Device): List<String>? = effects[device.macAddress]
-        ?: reach(device.address) { api.create(device).getEffects().body }?.also { effects[device.macAddress] = it }
+    suspend fun effects(connection: CarConnection, device: Device): List<String>? = effects[device.macAddress]
+        ?: connection.call(device) { getEffects().body }?.also { effects[device.macAddress] = it }
 
-    suspend fun palettes(api: DeviceApiFactory, device: Device): List<String>? = palettes[device.macAddress]
-        ?: reach(device.address) { api.create(device).getPalettes().body }?.also { palettes[device.macAddress] = it }
+    suspend fun palettes(connection: CarConnection, device: Device): List<String>? = palettes[device.macAddress]
+        ?: connection.call(device) { getPalettes().body }?.also { palettes[device.macAddress] = it }
 
     /** Each effect's metadata (sliders;colors;palette;flags;defaults), by id. */
-    suspend fun effectData(api: DeviceApiFactory, device: Device): List<String>? = effectData[device.macAddress]
-        ?: reach(device.address) { api.create(device).getEffectData().body }
+    suspend fun effectData(connection: CarConnection, device: Device): List<String>? = effectData[device.macAddress]
+        ?: connection.call(device) { getEffectData().body }
             ?.also { effectData[device.macAddress] = it }
 
     /** Every palette's color stops; null when a page could not be read. */
-    suspend fun paletteStops(api: DeviceApiFactory, device: Device): Map<Int, JsonElement>? {
+    suspend fun paletteStops(connection: CarConnection, device: Device): Map<Int, JsonElement>? {
         paletteStops[device.macAddress]?.let { return it }
-        val first = readPage(api, device, 0) ?: return null
+        val first = readPage(connection, device, 0) ?: return null
         val last = first["m"]?.jsonPrimitive?.intOrNull ?: 0
-        val pages = listOf(first) + (1..last).map { readPage(api, device, it) ?: return null }
+        val pages = listOf(first) + (1..last).map { readPage(connection, device, it) ?: return null }
         return pages.paletteStops().also { paletteStops[device.macAddress] = it }
     }
 
-    private suspend fun readPage(api: DeviceApiFactory, device: Device, page: Int): JsonObject? =
-        reach(device.address) { api.create(device).getPaletteColors(page).body }
+    private suspend fun readPage(connection: CarConnection, device: Device, page: Int): JsonObject? =
+        connection.call(device) { getPaletteColors(page).body }
 }

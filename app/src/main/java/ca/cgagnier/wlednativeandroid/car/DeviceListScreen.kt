@@ -27,7 +27,6 @@ import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.repository.DeviceRepository
 import ca.cgagnier.wlednativeandroid.repository.UserPreferencesRepository
-import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.ui.components.toIconRes
 import ca.cgagnier.wlednativeandroid.ui.theme.getColorFromDeviceState
 import ca.cgagnier.wlednativeandroid.util.MAX_BRIGHTNESS
@@ -56,7 +55,7 @@ class DeviceListScreen(carContext: CarContext) :
     Screen(carContext),
     KoinComponent {
     private val deviceRepository: DeviceRepository by inject()
-    private val deviceApiFactory: DeviceApiFactory by inject()
+    private val connection: CarConnection by inject()
     private val userPreferencesRepository: UserPreferencesRepository by inject()
 
     /** Leave out the devices that didn't answer (a setting); they come back once they answer again. */
@@ -350,7 +349,7 @@ class DeviceListScreen(carContext: CarContext) :
     private suspend fun pollStates() = coroutineScope {
         devices.orEmpty().filterNot { it.macAddress in switching }.forEach { device ->
             launch {
-                val state = deviceApiFactory.send(device, JsonPost())
+                val state = connection.send(device, JsonPost())
                 if (device.macAddress !in switching && states[device.macAddress] != state) {
                     states[device.macAddress] = state
                     invalidate()
@@ -376,13 +375,13 @@ class DeviceListScreen(carContext: CarContext) :
     private suspend fun readState(device: Device) {
         states.remove(device.macAddress)
         invalidate()
-        states[device.macAddress] = deviceApiFactory.send(device, JsonPost())
+        states[device.macAddress] = connection.send(device, JsonPost())
         invalidate()
     }
 
     /** Reads the Wi-Fi signal of [device]; the row's icon follows it the same way as in the app's list. */
     private suspend fun readSignal(device: Device) {
-        val rssi = reach(device.address) { deviceApiFactory.create(device).getInfo().body }?.wifi?.rssi ?: return
+        val rssi = connection.call(device) { getInfo().body }?.wifi?.rssi ?: return
         val level = WifiSignalLevel.fromRssi(rssi = rssi, isOnline = true, defaultWhenNull = WifiSignalLevel.NONE)
         if (signals.put(device.macAddress, level) != level) invalidate()
     }
@@ -391,19 +390,19 @@ class DeviceListScreen(carContext: CarContext) :
     private suspend fun readNames(device: Device) {
         val mac = device.macAddress
         if (mac !in presetNames) {
-            CarDeviceData.presets(deviceApiFactory, device)?.let {
+            CarDeviceData.presets(connection, device)?.let {
                 presetNames[mac] = it.presetNames()
                 invalidate()
             }
         }
         if (mac !in effectNames) {
-            CarDeviceData.effects(deviceApiFactory, device)?.let {
+            CarDeviceData.effects(connection, device)?.let {
                 effectNames[mac] = it
                 invalidate()
             }
         }
         // The rest the device's screen shows, read meanwhile so it opens with it (not awaited by the list)
-        if (states[mac] != null) lifecycleScope.launch { CarDeviceData.prefetch(deviceApiFactory, device) }
+        if (states[mac] != null) lifecycleScope.launch { CarDeviceData.prefetch(connection, device) }
     }
 
     /** Whether every device that is on has full brightness; false when none is on. */
@@ -427,7 +426,7 @@ class DeviceListScreen(carContext: CarContext) :
         switching += device.macAddress
         invalidate()
         lifecycleScope.launch {
-            states[device.macAddress] = deviceApiFactory.send(device, patch)
+            states[device.macAddress] = connection.send(device, patch)
             switching -= device.macAddress
             invalidate()
         }

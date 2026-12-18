@@ -12,7 +12,6 @@ import androidx.lifecycle.lifecycleScope
 import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
-import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import ca.cgagnier.wlednativeandroid.util.percentToBrightness
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
@@ -32,7 +31,7 @@ private val BRIGHTNESS_STEPS = (BRIGHTNESS_STEP_COUNT downTo 0).map { it * BRIGH
 class BrightnessPickerScreen(carContext: CarContext, private val device: Device, private val current: Int?) :
     Screen(carContext),
     KoinComponent {
-    private val deviceApiFactory: DeviceApiFactory by inject()
+    private val connection: CarConnection by inject()
 
     override fun onGetTemplate(): Template {
         val header = Header.Builder()
@@ -51,7 +50,7 @@ class BrightnessPickerScreen(carContext: CarContext, private val device: Device,
 
     private fun select(percent: Int) {
         lifecycleScope.launch {
-            deviceApiFactory.send(device, JsonPost(brightness = percentToBrightness(percent.toFloat())))
+            connection.send(device, JsonPost(brightness = percentToBrightness(percent.toFloat())))
             screenManager.pop()
         }
     }

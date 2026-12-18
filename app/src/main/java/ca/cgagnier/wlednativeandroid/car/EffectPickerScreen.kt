@@ -13,7 +13,6 @@ import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.SegmentPost
-import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -30,7 +29,7 @@ class EffectPickerScreen(
     private val names: List<String>,
 ) : Screen(carContext),
     KoinComponent {
-    private val deviceApiFactory: DeviceApiFactory by inject()
+    private val connection: CarConnection by inject()
 
     override fun onGetTemplate(): Template {
         val title = carContext.getString(
@@ -55,7 +54,7 @@ class EffectPickerScreen(
 
     private fun select(id: Int) {
         lifecycleScope.launch {
-            deviceApiFactory.send(device, JsonPost(segments = listOf(SegmentPost(effect = id))))
+            connection.send(device, JsonPost(segments = listOf(SegmentPost(effect = id))))
             screenManager.popTo(DeviceScreen.MARKER)
         }
     }

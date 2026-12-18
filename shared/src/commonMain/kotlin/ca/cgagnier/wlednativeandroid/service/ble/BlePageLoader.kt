@@ -106,21 +106,19 @@ class BlePageLoader(
             attributes.put(BleHttpEngine.ON_PROGRESS, onProgress)
             body?.let { setBody(it) }
         }
-        answer(path, response.status.value, response.bodyAsBytes(), response.headers)
+        answer(response.status.value, response.bodyAsBytes(), response.headers)
     } catch (e: InvalidCacheStateException) {
         logger.w(e) { "304 for $path, but nothing is kept" }
         error(STATUS_BAD_GATEWAY)
     }
 
-    /** The board's answer to [path] as the web view gets it. */
-    private fun answer(path: String, status: Int, content: ByteArray, headers: Headers): BlePageResponse {
+    /** The board's answer as the web view gets it. */
+    private fun answer(status: Int, content: ByteArray, headers: Headers): BlePageResponse {
         if (status !in ACCEPTED_STATUS) return error(STATUS_BAD_GATEWAY)
         var body = content
         if (headers[HttpHeaders.ContentEncoding] == "gzip") body = gunzip(body) ?: return error(STATUS_BAD_GATEWAY)
         val mimeType = headers[HttpHeaders.ContentType]?.substringBefore(';')?.trim()
             ?: when {
-                path.startsWith("/json") -> JSON_TYPE
-
                 // The web view would take an error of BINARY_TYPE for a failed download (ERR_INVALID_RESPONSE)
                 status != BleProtocol.STATUS_OK -> TEXT_TYPE
 

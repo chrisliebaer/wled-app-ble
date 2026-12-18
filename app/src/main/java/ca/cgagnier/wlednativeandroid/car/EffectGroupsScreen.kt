@@ -11,7 +11,6 @@ import androidx.car.app.model.Template
 import androidx.lifecycle.lifecycleScope
 import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
-import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -24,7 +23,7 @@ import java.text.Collator
 class EffectGroupsScreen(carContext: CarContext, private val device: Device, private val current: Int?) :
     Screen(carContext),
     KoinComponent {
-    private val deviceApiFactory: DeviceApiFactory by inject()
+    private val connection: CarConnection by inject()
 
     /** Null until read. */
     private var groups: List<EffectGroup>? = null
@@ -32,7 +31,7 @@ class EffectGroupsScreen(carContext: CarContext, private val device: Device, pri
 
     init {
         lifecycleScope.launch {
-            names = CarDeviceData.effects(deviceApiFactory, device).orEmpty()
+            names = CarDeviceData.effects(connection, device).orEmpty()
             groups = effectGroups(names)
             invalidate()
         }

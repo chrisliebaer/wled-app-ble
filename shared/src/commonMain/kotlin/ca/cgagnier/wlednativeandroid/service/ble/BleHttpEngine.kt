@@ -8,6 +8,7 @@ import io.ktor.client.plugins.cache.HttpCache
 import io.ktor.client.plugins.cache.storage.CacheStorage
 import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
+import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -69,12 +70,16 @@ class BleHttpEngine(private val request: BleRequest) : HttpClientEngineBase("wle
     }
 
     /**
-     * The board's header lines, and how long the content may be kept: pages are checked with their ETag each time, as
-     * over HTTP, but scripts, styles and icons only after [FILE_LIFETIME], because every check is a round trip over
-     * BLE and every settings page loads them. Content without an ETag isn't kept.
+     * The board's header lines (the JSON API's answers come without a type: JSON), and how long the content may be
+     * kept: pages are checked with their ETag each time, as over HTTP, but scripts, styles and icons only after
+     * [FILE_LIFETIME], because every check is a round trip over BLE and every settings page loads them. Content without
+     * an ETag isn't kept.
      */
     private fun responseHeaders(message: BleMessage, path: String): Headers = Headers.build {
         message.headers.forEach { (name, value) -> append(name, value) }
+        if (!contains(HttpHeaders.ContentType) && path.startsWith("/json")) {
+            append(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+        }
         val cacheControl = when {
             !contains(HttpHeaders.ETag) -> "no-store"
             FILE_TYPES.any { path.endsWith(it) } -> "max-age=${FILE_LIFETIME.inWholeSeconds}"

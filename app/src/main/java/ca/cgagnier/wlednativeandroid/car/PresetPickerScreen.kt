@@ -14,7 +14,6 @@ import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.NightlightPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.SegmentPost
-import ca.cgagnier.wlednativeandroid.service.api.DeviceApiFactory
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -31,7 +30,7 @@ class PresetPickerScreen(
     private val currentEffect: Int?,
 ) : Screen(carContext),
     KoinComponent {
-    private val deviceApiFactory: DeviceApiFactory by inject()
+    private val connection: CarConnection by inject()
 
     /** Null until read; empty when the device didn't answer. */
     private var presets: List<CarPreset>? = null
@@ -44,13 +43,13 @@ class PresetPickerScreen(
 
     init {
         lifecycleScope.launch {
-            val json = reach(device.address) { deviceApiFactory.create(device).getPresets().body }
+            val json = connection.call(device) { getPresets().body }
             answered = json != null
             presets = json?.carPresets().orEmpty().filterNot { it.isMacro }
             invalidate()
             if (json == null) return@launch
-            val effectData = CarDeviceData.effectData(deviceApiFactory, device) ?: return@launch
-            val stops = CarDeviceData.paletteStops(deviceApiFactory, device) ?: return@launch
+            val effectData = CarDeviceData.effectData(connection, device) ?: return@launch
+            val stops = CarDeviceData.paletteStops(connection, device) ?: return@launch
             looks = PresetLooks(effectData, stops, carContext.symbolTilePicture(R.drawable.outline_handyman_24))
             invalidate()
         }
@@ -93,14 +92,14 @@ class PresetPickerScreen(
     private fun clear() {
         lifecycleScope.launch {
             val effect = currentEffect?.let { listOf(SegmentPost(effect = it)) }
-            deviceApiFactory.send(device, JsonPost(nightlight = NightlightPost(isOn = false), segments = effect))
+            connection.send(device, JsonPost(nightlight = NightlightPost(isOn = false), segments = effect))
             screenManager.pop()
         }
     }
 
     private fun select(id: Int) {
         lifecycleScope.launch {
-            deviceApiFactory.send(device, JsonPost(presetId = id))
+            connection.send(device, JsonPost(presetId = id))
             screenManager.pop()
         }
     }
