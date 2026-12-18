@@ -18,8 +18,8 @@ import org.koin.core.component.inject
 import java.text.Collator
 
 /**
- * The device's effects in groups by first letter (Android Auto limit: a car list shows at most 100 rows); the group
- * with the current effect ([current]) names it. A group opens its effects in an [EffectPickerScreen].
+ * The device's effects in groups by first letter, A to Z (Android Auto limit: a car list shows at most 100 rows);
+ * the group with the current effect ([current]) names it. A group opens its effects in an [EffectPickerScreen].
  */
 class EffectGroupsScreen(carContext: CarContext, private val device: Device, private val current: Int?) :
     Screen(carContext),
@@ -57,60 +57,28 @@ class EffectGroupsScreen(carContext: CarContext, private val device: Device, pri
     }
 }
 
-/** Effects whose names start with the letters [label] names, in the order shown. */
+/** Effects whose names start with the letter [label] names, in the order shown. */
 class EffectGroup(val label: String, val ids: List<Int>)
 
 /** Most effects in a group. Android Auto limit: a car list shows at most 100 rows, one of them "Other". */
 private const val LIST_MAX = 99
 
-/** Fewest groups, so each stays short enough to scroll through. */
-private const val MIN_GROUPS = 3
-
 /**
- * Splits the effects ([names], id = position) into groups at first-letter boundaries, as even as possible and each
- * within [LIST_MAX] rows. Like the web UI (populateEffects() in index.js): Solid first, the others by name, reserved
- * ids left out.
+ * Groups the effects ([names], id = position) by first letter, A to Z; names that don't start with a letter share one
+ * group "#". A letter with more than [LIST_MAX] effects is split ("P 1", "P 2"). Like the web UI (populateEffects() in
+ * index.js): sorted by name, reserved ids left out.
  */
 internal fun effectGroups(names: List<String>): List<EffectGroup> {
-    if (names.isEmpty()) return emptyList()
     val collator = Collator.getInstance()
-    val sorted = names.indices.drop(1)
+    return names.indices
         .filterNot { names[it].contains("RSVD") }
         .sortedWith { a, b -> collator.compare(names[a], names[b]) }
-    // Runs of effects with the same first letter; digits and signs share one key
-    val runs = sorted.groupBy { names[it].first().let { c -> if (c.isLetter()) c.uppercaseChar() else '#' } }
-        .toList()
-    val sizes = runs.map { it.second.size }.toMutableList().also { it[0]++ } // Solid joins the first group
-    val count = maxOf(MIN_GROUPS, (sizes.sum() + LIST_MAX - 1) / LIST_MAX).coerceAtMost(runs.size)
-    val cuts = evenCuts(sizes, count)
-    return (listOf(0) + cuts + runs.size).zipWithNext().mapIndexed { index, (from, to) ->
-        val part = runs.subList(from, to)
-        val first = part.first().first
-        val last = part.last().first
-        val label = if (first == last) "$first" else "$first–$last"
-        val ids = part.flatMap { it.second }
-        EffectGroup(label, if (index == 0) listOf(0) + ids else ids)
-    }
-}
-
-/**
- * Where to cut [sizes] into [count] consecutive parts so the largest part is as small as possible, then the parts
- * as even as possible; the cut positions, in order.
- */
-private fun evenCuts(sizes: List<Int>, count: Int): List<Int> {
-    var best: Pair<List<Int>, Pair<Int, Int>>? = null
-    fun search(cuts: List<Int>, from: Int) {
-        if (cuts.size == count - 1) {
-            val parts = (listOf(0) + cuts + sizes.size).zipWithNext { a, b -> sizes.subList(a, b).sum() }
-            val score = parts.max() to parts.max() - parts.min()
-            val current = best?.second
-            if (current == null || compareValuesBy(score, current, { it.first }, { it.second }) < 0) {
-                best = cuts to score
+        .groupBy { names[it].first().let { c -> if (c.isLetter()) c.uppercaseChar() else '#' } }
+        .toSortedMap()
+        .flatMap { (letter, ids) ->
+            val parts = ids.chunked(LIST_MAX)
+            parts.mapIndexed { index, part ->
+                EffectGroup(if (parts.size == 1) "$letter" else "$letter ${index + 1}", part)
             }
-            return
         }
-        for (cut in from until sizes.size) search(cuts + cut, cut + 1)
-    }
-    search(emptyList(), 1)
-    return best?.first.orEmpty()
 }
