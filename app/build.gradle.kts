@@ -17,7 +17,9 @@ android {
     }
 
     defaultConfig {
-        applicationId = "ca.cgagnier.wlednativeandroid"
+        // A personal build, e.g. for Google Play's Internal App Sharing, needs its own ID: this is the official app's
+        applicationId = providers.environmentVariable("ANDROID_APPLICATION_ID").orNull
+            ?: "ca.cgagnier.wlednativeandroid"
         minSdk = 24
         targetSdk = 37
         versionCode =
