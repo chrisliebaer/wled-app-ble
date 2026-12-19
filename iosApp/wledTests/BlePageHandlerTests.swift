@@ -113,8 +113,10 @@ struct BlePageHandlerTests {
                 url: nil,
                 reload: .constant(false),
                 isError: Binding(get: { isError }, set: { isError = $0 }),
-                isLoading: .constant(false)
-            ) { _ in }
+                isLoading: .constant(false),
+                isDownloading: .constant(false),
+                downloadCompleted: { _ in }
+            )
         )
         webView.navigationDelegate = coordinator
 
