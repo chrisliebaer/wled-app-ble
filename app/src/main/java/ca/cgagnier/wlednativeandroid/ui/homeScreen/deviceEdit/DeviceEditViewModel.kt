@@ -13,6 +13,8 @@ import ca.cgagnier.wlednativeandroid.repository.RepositoryDao
 import ca.cgagnier.wlednativeandroid.repository.VersionWithAssetsRepository
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.service.api.github.GithubApi
+import ca.cgagnier.wlednativeandroid.service.ble.BlePairingResult
+import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
 import ca.cgagnier.wlednativeandroid.service.update.ReleaseService
 import ca.cgagnier.wlednativeandroid.widget.WledWidgetManager
 import kotlinx.coroutines.CoroutineDispatcher
@@ -41,6 +43,7 @@ class DeviceEditViewModel(
     private val githubApi: GithubApi,
     private val releaseService: ReleaseService,
     private val deviceConnectionManager: DeviceConnectionManager,
+    private val nearbyBleBoards: NearbyBleBoards,
     private val widgetManager: WledWidgetManager,
     private val applicationContext: Context,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -51,6 +54,8 @@ class DeviceEditViewModel(
     private val updateInstallVersion = MutableStateFlow<VersionWithAssets?>(null)
     private val isCheckingUpdates = MutableStateFlow(false)
     private val repository = MutableStateFlow<Repository?>(null)
+    private val isPairingAgain = MutableStateFlow(false)
+    private val pairAgainResult = MutableStateFlow<BlePairingResult?>(null)
 
     /**
      * Single combined UI state for the device edit screen.
@@ -73,6 +78,8 @@ class DeviceEditViewModel(
             updateDisclaimerVersion = disclaimer,
             updateInstallVersion = install,
         )
+    }.combine(combine(isPairingAgain, pairAgainResult, ::Pair)) { state, (isPairing, result) ->
+        state.copy(isPairingAgain = isPairing, pairAgainResult = result)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(),
@@ -89,6 +96,26 @@ class DeviceEditViewModel(
         Log.d(TAG, "updateCustomName: $name")
         deviceRepository.updateCustomName(device.macAddress, name)
         widgetManager.updateWidgetDeviceDetails(applicationContext, device.copy(customName = name))
+    }
+
+    /**
+     * Pairs [device] again over Bluetooth (the board must be in its pairing window), e.g. after the pairing was
+     * removed in the phone's Bluetooth settings. On success its connection is started again.
+     */
+    fun pairAgain(device: Device) {
+        val bleId = device.bleId?.takeIf { it.isNotEmpty() } ?: return
+        if (isPairingAgain.value) return
+        viewModelScope.launch {
+            isPairingAgain.value = true
+            pairAgainResult.value = null
+            try {
+                val result = nearbyBleBoards.pair(bleId)
+                if (result is BlePairingResult.Paired) deviceConnectionManager.refreshOfflineDevices()
+                pairAgainResult.value = result
+            } finally {
+                isPairingAgain.value = false
+            }
+        }
     }
 
     /** Toggles the hidden-from-list flag on [device]. */

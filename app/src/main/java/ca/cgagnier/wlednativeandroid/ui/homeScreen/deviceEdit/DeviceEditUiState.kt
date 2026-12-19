@@ -3,6 +3,7 @@ package ca.cgagnier.wlednativeandroid.ui.homeScreen.deviceEdit
 import ca.cgagnier.wlednativeandroid.model.Branch
 import ca.cgagnier.wlednativeandroid.model.Repository
 import ca.cgagnier.wlednativeandroid.model.VersionWithAssets
+import ca.cgagnier.wlednativeandroid.service.ble.BlePairingResult
 
 /**
  * Immutable snapshot of the device edit screen's UI state.
@@ -17,6 +18,8 @@ data class DeviceEditUiState(
     val updateDetailsVersion: VersionWithAssets? = null,
     val updateDisclaimerVersion: VersionWithAssets? = null,
     val updateInstallVersion: VersionWithAssets? = null,
+    val isPairingAgain: Boolean = false,
+    val pairAgainResult: BlePairingResult? = null,
 )
 
 /**
@@ -38,4 +41,5 @@ data class DeviceEditActions(
     val onHideUpdateDisclaimer: () -> Unit = {},
     val onAcceptUpdateDisclaimer: (VersionWithAssets) -> Unit = {},
     val onInstallFinished: () -> Unit = {},
+    val onPairAgain: () -> Unit = {},
 )

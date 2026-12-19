@@ -2705,31 +2705,31 @@
         }
       }
     },
-    "In your list, tap to add Bluetooth" : {
+    "Already in the list, tap to add Bluetooth functionality" : {
       "comment" : "Status of a board found over Bluetooth that is in the device list, but not paired.",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In deiner Liste, zum Hinzufügen von Bluetooth antippen"
+            "value" : "Bereits in der Liste, zum Hinzufügen der Bluetooth-Funktion antippen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In your list, tap to add Bluetooth"
+            "value" : "Already in the list, tap to add Bluetooth functionality"
           }
         },
         "fr-CA" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dans votre liste, appuyez pour ajouter le Bluetooth"
+            "value" : "Déjà dans la liste, appuyez pour ajouter la fonction Bluetooth"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已在列表中，点按以添加蓝牙"
+            "value" : "已在列表中，点按以添加蓝牙功能"
           }
         }
       }
@@ -3254,6 +3254,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "声音同步需要麦克风权限"
+          }
+        }
+      }
+    },
+    "Needs re-pairing" : {
+      "comment" : "Shown on the edit page of a device whose board refused Bluetooth: it has to be paired again.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muss neu gekoppelt werden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Needs re-pairing"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumelage à refaire"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要重新配对"
           }
         }
       }
@@ -3862,6 +3891,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "其他版本与更新源"
+          }
+        }
+      }
+    },
+    "Pair Again" : {
+      "comment" : "A button on the edit page that pairs the board over Bluetooth again.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut koppeln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pair Again"
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumeler de nouveau"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新配对"
           }
         }
       }
@@ -5875,6 +5933,35 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此固件不支持蓝牙"
+          }
+        }
+      }
+    },
+    "To pair this board again, double-click its button to open the pairing window, then tap Pair Again." : {
+      "comment" : "Explains the Pair Again button on the edit page.",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um dieses Board erneut zu koppeln, doppelklicke auf seine Taste, um das Kopplungsfenster zu öffnen, und tippe dann auf Erneut koppeln."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To pair this board again, double-click its button to open the pairing window, then tap Pair Again."
+          }
+        },
+        "fr-CA" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour jumeler de nouveau cette carte, appuyez deux fois sur son bouton pour ouvrir la fenêtre de jumelage, puis appuyez sur Jumeler de nouveau."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要重新配对此板，请双击其按钮以打开配对窗口，然后点按“重新配对”。"
           }
         }
       }

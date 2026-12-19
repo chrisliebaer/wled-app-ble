@@ -31,10 +31,12 @@ internal val sharedDomainModule: Module
         singleOf(::AddressValidator)
         single { DeviceFirstContactService(get(), get(), get()) }
         single<PairedBleBoardStore> { DevicePairedBleBoardStore(get(), get()) }
-        single {
+        // At start: it scans for the paired boards whenever the app is in use, also when only the car screen is shown
+        // (no phone screen asks for it then)
+        single(createdAtStart = true) {
             val connectionManager = get<DeviceConnectionManager>()
             val scope = get<CoroutineScope>()
-            NearbyBleBoards(get(), get(), get(), get(), scope) {
+            NearbyBleBoards(get(), get(), get(), get(), get(), scope) {
                 connectionManager.onBleSeenNearby(it.bleId, it.broadcast)
             }.also { boards ->
                 scope.launch { boards.watchPairedBoards(connectionManager.isMissingBleDevice) }

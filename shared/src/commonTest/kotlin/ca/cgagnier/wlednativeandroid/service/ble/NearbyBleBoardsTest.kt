@@ -48,6 +48,7 @@ class NearbyBleBoardsTest {
         connectionFactory = { _, _ -> connection },
         store = store,
         json = defaultJson,
+        pairingGate = BlePairingGate(),
         scope = backgroundScope,
         onPairedBoardSeen = { pairedSeen += it.bleId },
     )
@@ -367,6 +368,7 @@ class NearbyBleBoardsTest {
             connectionFactory = { _, _ -> connection },
             store = store,
             json = defaultJson,
+            pairingGate = BlePairingGate(),
             scope = backgroundScope,
             onPairedBoardSeen = { busy += it.broadcast?.isBusy },
         )
@@ -400,6 +402,27 @@ class NearbyBleBoardsTest {
         found()
 
         assertEquals(BlePairingResult.ConnectionFailed, boards.pair(BLE_ID))
+        assertEquals(2, connection.connectCalls)
+    }
+
+    @Test
+    fun pairTriesOnceMoreAfterAQuickFailure() = runTest {
+        connection.connectResults += BleStatus.DISCONNECTED
+        val boards = scanning()
+        found()
+
+        assertIs<BlePairingResult.Paired>(boards.pair(BLE_ID))
+        assertEquals(2, connection.connectCalls)
+    }
+
+    @Test
+    fun pairDoesNotRetryARefusal() = runTest {
+        connection.connectResult = BleStatus.NOT_PAIRED
+        val boards = scanning()
+        found()
+
+        boards.pair(BLE_ID)
+        assertEquals(1, connection.connectCalls)
     }
 
     @Test
@@ -455,6 +478,7 @@ class NearbyBleBoardsTest {
             },
             store = store,
             json = defaultJson,
+            pairingGate = BlePairingGate(),
             scope = backgroundScope,
         )
         backgroundScope.launch { boards.scan(SCAN) }

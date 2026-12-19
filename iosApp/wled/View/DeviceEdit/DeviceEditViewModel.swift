@@ -58,6 +58,8 @@ final class DeviceEditViewModel {
 
     var isCheckingForUpdates: Bool = false
     var repository: Repository?
+    var isPairingAgain: Bool = false
+    var pairAgainResult: BlePairingResult?
 
     init(
         device: DeviceWithState,
@@ -119,6 +121,20 @@ final class DeviceEditViewModel {
         }
 
         await database.refreshVersions(for: device.device)
+    }
+
+    /// Pairs the board over Bluetooth again (it must be in its pairing window), e.g. after its pairing was removed in
+    /// the phone's Bluetooth settings. On success its connection is started again.
+    func pairAgain() async {
+        guard let bleId = device.device.bleId, !bleId.isEmpty, !isPairingAgain else { return }
+        isPairingAgain = true
+        pairAgainResult = nil
+        defer { isPairingAgain = false }
+        guard let result = try? await database.nearbyBleBoards.pair(bleId: bleId) else { return }
+        if result is BlePairingResult.Paired {
+            database.deviceConnectionManager.refreshOfflineDevices()
+        }
+        pairAgainResult = result
     }
 
     /// Persists a single field so concurrent writers (e.g. websocket updates) can't overwrite it with a stale copy.

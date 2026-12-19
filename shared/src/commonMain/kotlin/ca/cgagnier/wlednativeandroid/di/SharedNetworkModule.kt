@@ -8,12 +8,15 @@ import ca.cgagnier.wlednativeandroid.service.api.github.GithubApiEndpoints
 import ca.cgagnier.wlednativeandroid.service.api.github.KtorGithubApiEndpoints
 import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcastReader
 import ca.cgagnier.wlednativeandroid.service.ble.BleConnectionFactory
+import ca.cgagnier.wlednativeandroid.service.ble.BlePairingGate
 import ca.cgagnier.wlednativeandroid.service.ble.BleScanner
 import ca.cgagnier.wlednativeandroid.service.ble.BluetoothAvailability
+import ca.cgagnier.wlednativeandroid.service.ble.BluetoothPlatformState
 import ca.cgagnier.wlednativeandroid.service.ble.GatedBleConnectionFactory
 import ca.cgagnier.wlednativeandroid.service.ble.GatedBleScanner
 import ca.cgagnier.wlednativeandroid.service.ble.KableBleConnectionFactory
 import ca.cgagnier.wlednativeandroid.service.ble.KableBleScanner
+import ca.cgagnier.wlednativeandroid.service.ble.PairingGatedBleConnectionFactory
 import ca.cgagnier.wlednativeandroid.service.ble.WifiOrBleConnectionFactory
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceConnectionFactory
 import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketClientFactory
@@ -38,7 +41,10 @@ internal val sharedNetworkModule: Module
         single { BluetoothAvailability(get<UserPreferencesRepository>().bluetoothEnabled, get()) }
         single<BleScanner> { GatedBleScanner(KableBleScanner(), get<BluetoothAvailability>().availability) }
         single { BleBroadcastReader(get(), get<BluetoothAvailability>().availability, get()) }
+        single { BlePairingGate(isBonded = get<BluetoothPlatformState>()::isBonded) }
         single<BleConnectionFactory> {
-            GatedBleConnectionFactory(KableBleConnectionFactory(), get<BluetoothAvailability>().availability)
+            val availability = get<BluetoothAvailability>().availability
+            val gated = GatedBleConnectionFactory(KableBleConnectionFactory(), availability)
+            PairingGatedBleConnectionFactory(gated, get())
         }
     }

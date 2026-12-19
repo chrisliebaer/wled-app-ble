@@ -24,11 +24,22 @@ import org.koin.core.component.inject
 class EffectPickerScreen(
     carContext: CarContext,
     private val device: Device,
-    private val current: Int?,
+    private var current: Int?,
     private val group: EffectGroup,
     private val names: List<String>,
 ) : Screen(carContext),
     KoinComponent {
+    init {
+        countAsUse(device)
+        followState(device) { state ->
+            val effect = state.segment?.firstOrNull()?.effect
+            if (effect != current) {
+                current = effect
+                invalidate()
+            }
+        }
+    }
+
     private val connection: CarConnection by inject()
 
     override fun onGetTemplate(): Template {

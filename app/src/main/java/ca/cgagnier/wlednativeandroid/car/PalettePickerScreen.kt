@@ -26,8 +26,8 @@ import java.text.Collator
 class PalettePickerScreen(
     carContext: CarContext,
     private val device: Device,
-    private val current: Int?,
-    private val segmentColors: List<Int>,
+    private var current: Int?,
+    private var segmentColors: List<Int>,
 ) : Screen(carContext),
     KoinComponent {
     private val connection: CarConnection by inject()
@@ -40,6 +40,16 @@ class PalettePickerScreen(
     private var applying: Int? = null
 
     init {
+        countAsUse(device)
+        followState(device) { state ->
+            val segment = state.segment?.firstOrNull()
+            val colors = segment?.colors.segmentColors()
+            if (segment?.palette != current || colors != segmentColors) {
+                current = segment?.palette
+                segmentColors = colors
+                invalidate()
+            }
+        }
         lifecycleScope.launch {
             names = CarDeviceData.palettes(connection, device).orEmpty()
             stops = CarDeviceData.paletteStops(connection, device).orEmpty()

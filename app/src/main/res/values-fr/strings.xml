@@ -59,7 +59,7 @@
     <string name="bluetooth_permission_denied">Autorisation Bluetooth refusée. Réactivez l\'option pour l\'accorder.</string>
     <string name="nearby_ble_devices">Trouvés à proximité (Bluetooth)</string>
     <string name="ble_found_not_paired">Trouvé, non jumelé</string>
-    <string name="ble_found_in_list">Dans votre liste, appuyez pour ajouter le Bluetooth</string>
+    <string name="ble_found_in_list">Déjà dans la liste, appuyez pour ajouter la fonction Bluetooth</string>
     <string name="ble_pairing">Jumelage…</string>
     <string name="ble_unnamed_board">WLED (Bluetooth)</string>
     <string name="ble_signal_strength">Signal Bluetooth : <xliff:g example="-62" id="strength">%1$d</xliff:g> dBm</string>
@@ -72,6 +72,9 @@
     <string name="ble_no_boards_found">Aucune carte trouvée pour l\'instant</string>
     <string name="ble_in_use_elsewhere">Utilisé par un autre téléphone</string>
     <string name="ble_needs_repairing">Jumelage à refaire</string>
+    <string name="ble_pair_again_title">Bluetooth</string>
+    <string name="ble_pair_again_description">Pour jumeler de nouveau cette carte, appuyez deux fois sur son bouton pour ouvrir la fenêtre de jumelage, puis appuyez sur Jumeler de nouveau.</string>
+    <string name="ble_pair_again">Jumeler de nouveau</string>
     <string name="show_hidden_devices">Afficher les appareils cachés</string>
     <string name="hide_hidden_devices">Cacher les appareils cachés</string>
     <string name="show_offline_devices_last">Afficher les appareils hors-ligne en dernier</string>

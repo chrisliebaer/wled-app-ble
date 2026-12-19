@@ -51,6 +51,16 @@ struct DeviceEditView: View {
                 }
             }
 
+            if let bleId = device.device.bleId, !bleId.isEmpty {
+                PairAgainSection(
+                    needsRePairing: device.link.needsRePairing,
+                    isPairing: viewModel.isPairingAgain,
+                    result: viewModel.pairAgainResult
+                ) {
+                    await viewModel.pairAgain()
+                }
+            }
+
             Section {
                 if !device.isOnline && device.stateInfo == nil {
                     DeviceOfflineUpdateStatus()
@@ -90,6 +100,49 @@ struct DeviceEditView: View {
         }
         .navigationTitle("Edit Device")
         .navigationBarTitleDisplayMode(.large)
+    }
+}
+
+// MARK: - Pair Again
+
+/// Pairs a board that was paired over Bluetooth again, e.g. after its pairing was removed in the phone's
+/// Bluetooth settings.
+struct PairAgainSection: View {
+    let needsRePairing: Bool
+    let isPairing: Bool
+    let result: BlePairingResult?
+    let onPairAgain: () async -> Void
+
+    var body: some View {
+        Section {
+            if needsRePairing {
+                Text("Needs re-pairing")
+                    .foregroundStyle(.red)
+            }
+            Button {
+                Task {
+                    await onPairAgain()
+                }
+            } label: {
+                HStack(spacing: 8) {
+                    if isPairing {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+                    Text(isPairing ? "Pairing…" : "Pair Again")
+                }
+            }
+            .disabled(isPairing)
+            if let result, !isPairing {
+                Text(result.message)
+                    .font(.caption)
+                    .foregroundStyle(result is BlePairingResult.Paired ? Color.secondary : Color.red)
+            }
+        } header: {
+            Text("Bluetooth")
+        } footer: {
+            Text("To pair this board again, double-click its button to open the pairing window, then tap Pair Again.")
+        }
     }
 }
 

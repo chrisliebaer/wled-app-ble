@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -166,7 +167,10 @@ class WifiOrBleConnection(
 
     override val failedConnectAttempts: StateFlow<Int> = wifi?.failedConnectAttempts ?: MutableStateFlow(0)
 
-    override val bleUpdates: Flow<BleMessage> get() = ble?.siMessages ?: emptyFlow()
+    /** The state and info read on connecting over BLE: the board only pushes what changes after that. */
+    private val connectedStates = MutableSharedFlow<BleMessage>(extraBufferCapacity = 1)
+
+    override val bleUpdates: Flow<BleMessage> get() = ble?.siMessages?.let { merge(connectedStates, it) } ?: emptyFlow()
 
     private val _link = MutableStateFlow(ConnectionLink())
     override val link: StateFlow<ConnectionLink> = _link.asStateFlow()
@@ -374,7 +378,8 @@ class WifiOrBleConnection(
                 }
             }
         }
-        val stateInfo = connection.request(STATE_INFO_REQUEST)?.let { decodeOrNull(it, DeviceStateInfo.serializer()) }
+        val answer = connection.request(STATE_INFO_REQUEST)
+        val stateInfo = answer?.let { decodeOrNull(it, DeviceStateInfo.serializer()) }
         if (stateInfo == null) {
             logger.w { "${connection.bleId} didn't send its state and info" }
             pushes.cancel()
@@ -388,6 +393,8 @@ class WifiOrBleConnection(
         wifiRetries?.onBleConnected()
         wifiRetries?.onInfo(stateInfo.info.ipAddress)
         _incomingStateInfo.emit(stateInfo)
+        // An open page shows it too: it may have been released meanwhile (e.g. idle) and missed changes
+        answer?.let { connectedStates.tryEmit(it) }
         ready.value = true
         val signal = launch {
             while (true) {

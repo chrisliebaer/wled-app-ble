@@ -210,6 +210,7 @@ val appModule: Module = module {
             githubApi = get(),
             releaseService = get(),
             deviceConnectionManager = get(),
+            nearbyBleBoards = get(),
             widgetManager = get(),
             applicationContext = androidContext(),
             ioDispatcher = get(IO_DISPATCHER),

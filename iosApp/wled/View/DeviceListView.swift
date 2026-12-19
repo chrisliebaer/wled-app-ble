@@ -314,7 +314,7 @@ struct DeviceListView: View {
                 DeviceView(device: device, database: database)
             }
             .task(id: device.id) {
-                _ = try? await database.deviceConnectionManager.keepBleConnected(macAddress: device.id)
+                _ = try? await database.deviceConnectionManager.keepBleConnectedWhileUsed(macAddress: device.id)
             }
         } else {
             ContentUnavailableView {

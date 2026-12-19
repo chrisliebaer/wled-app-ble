@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -61,10 +62,12 @@ import ca.cgagnier.wlednativeandroid.model.wledapi.Info
 import ca.cgagnier.wlednativeandroid.model.wledapi.Leds
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
 import ca.cgagnier.wlednativeandroid.model.wledapi.Wifi
+import ca.cgagnier.wlednativeandroid.service.ble.BlePairingResult
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 import ca.cgagnier.wlednativeandroid.service.websocket.WebsocketStatus
 import ca.cgagnier.wlednativeandroid.ui.components.DeviceInfoCard
 import ca.cgagnier.wlednativeandroid.ui.components.DeviceVisibleSwitch
+import ca.cgagnier.wlednativeandroid.ui.homeScreen.list.pairingMessage
 import ca.cgagnier.wlednativeandroid.ui.homeScreen.update.UpdateDetailsDialog
 import ca.cgagnier.wlednativeandroid.ui.homeScreen.update.UpdateDisclaimerDialog
 import ca.cgagnier.wlednativeandroid.ui.homeScreen.update.UpdateInstallingDialog
@@ -123,6 +126,7 @@ fun DeviceEdit(
             viewModel.startUpdateInstall(version)
         },
         onInstallFinished = viewModel::stopUpdateInstall,
+        onPairAgain = { viewModel.pairAgain(device.device) },
     )
 
     DeviceEditContent(
@@ -197,6 +201,14 @@ fun DeviceEditContent(
                     selectedBranch = device.device.branch,
                     onBranchChange = actions.onBranchChange,
                 )
+                if (!device.device.bleId.isNullOrEmpty()) {
+                    PairAgainSection(
+                        needsRePairing = device.link.needsRePairing,
+                        isPairing = uiState.isPairingAgain,
+                        result = uiState.pairAgainResult,
+                        onPairAgain = actions.onPairAgain,
+                    )
+                }
                 UpdateStatusCard(
                     device = device,
                     uiState = uiState,
@@ -392,6 +404,52 @@ private fun UpdateSourceFooter(repo: Repository) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * Pairs a board that was paired over Bluetooth again, e.g. after its pairing was removed in the phone's Bluetooth
+ * settings.
+ */
+@Composable
+private fun PairAgainSection(
+    needsRePairing: Boolean,
+    isPairing: Boolean,
+    result: BlePairingResult?,
+    onPairAgain: () -> Unit,
+) {
+    Column(modifier = Modifier.padding(top = 16.dp)) {
+        Text(stringResource(R.string.ble_pair_again_title), style = MaterialTheme.typography.titleMedium)
+        if (needsRePairing) {
+            Text(
+                stringResource(R.string.ble_needs_repairing),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Text(
+            stringResource(R.string.ble_pair_again_description),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(onClick = onPairAgain, enabled = !isPairing, modifier = Modifier.padding(top = 8.dp)) {
+            if (isPairing) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.size(8.dp))
+            }
+            Text(stringResource(if (isPairing) R.string.ble_pairing else R.string.ble_pair_again))
+        }
+        if (result != null && !isPairing) {
+            Text(
+                LocalContext.current.pairingMessage(result),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (result is BlePairingResult.Paired) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
+            )
+        }
     }
 }
 

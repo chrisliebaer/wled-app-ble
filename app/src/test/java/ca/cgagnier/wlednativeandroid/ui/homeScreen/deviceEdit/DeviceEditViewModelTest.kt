@@ -10,12 +10,15 @@ import ca.cgagnier.wlednativeandroid.repository.RepositoryDao
 import ca.cgagnier.wlednativeandroid.repository.VersionWithAssetsRepository
 import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
 import ca.cgagnier.wlednativeandroid.service.api.github.GithubApi
+import ca.cgagnier.wlednativeandroid.service.ble.BlePairingResult
+import ca.cgagnier.wlednativeandroid.service.ble.NearbyBleBoards
 import ca.cgagnier.wlednativeandroid.service.update.ReleaseService
 import ca.cgagnier.wlednativeandroid.widget.WledWidgetManager
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -46,6 +49,7 @@ class DeviceEditViewModelTest {
     private val githubApi: GithubApi = mockk(relaxed = true)
     private val releaseService: ReleaseService = mockk(relaxed = true)
     private val deviceConnectionManager: DeviceConnectionManager = mockk(relaxed = true)
+    private val nearbyBleBoards: NearbyBleBoards = mockk(relaxed = true)
     private val widgetManager: WledWidgetManager = mockk(relaxed = true)
     private val applicationContext: Context = mockk(relaxed = true)
     private lateinit var viewModel: DeviceEditViewModel
@@ -60,6 +64,7 @@ class DeviceEditViewModelTest {
             githubApi = githubApi,
             releaseService = releaseService,
             deviceConnectionManager = deviceConnectionManager,
+            nearbyBleBoards = nearbyBleBoards,
             widgetManager = widgetManager,
             applicationContext = applicationContext,
             ioDispatcher = testDispatcher,
@@ -182,5 +187,45 @@ class DeviceEditViewModelTest {
         viewModel.hideUpdateDisclaimer()
         advanceUntilIdle()
         assertNull(viewModel.uiState.value.updateDisclaimerVersion)
+    }
+
+    // -- Pair again -------------------------------------------------------------
+
+    @Test
+    fun `pairAgain pairs the board and restarts its connection`() = runTest(testDispatcher) {
+        collectUiState()
+        val paired = sampleDevice.copy(bleId = BLE_ID)
+        coEvery { nearbyBleBoards.pair(BLE_ID) } returns BlePairingResult.Paired(paired)
+
+        viewModel.pairAgain(paired)
+        advanceUntilIdle()
+
+        verify { deviceConnectionManager.refreshOfflineDevices() }
+        assertEquals(BlePairingResult.Paired(paired), viewModel.uiState.value.pairAgainResult)
+        assertFalse(viewModel.uiState.value.isPairingAgain)
+    }
+
+    @Test
+    fun `pairAgain reports a refusal without restarting the connection`() = runTest(testDispatcher) {
+        collectUiState()
+        coEvery { nearbyBleBoards.pair(BLE_ID) } returns BlePairingResult.NotPaired
+
+        viewModel.pairAgain(sampleDevice.copy(bleId = BLE_ID))
+        advanceUntilIdle()
+
+        verify(exactly = 0) { deviceConnectionManager.refreshOfflineDevices() }
+        assertEquals(BlePairingResult.NotPaired, viewModel.uiState.value.pairAgainResult)
+    }
+
+    @Test
+    fun `pairAgain does nothing for a device without Bluetooth`() = runTest(testDispatcher) {
+        viewModel.pairAgain(sampleDevice)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { nearbyBleBoards.pair(any()) }
+    }
+
+    private companion object {
+        const val BLE_ID = "9C:13:9E:BA:75:01"
     }
 }

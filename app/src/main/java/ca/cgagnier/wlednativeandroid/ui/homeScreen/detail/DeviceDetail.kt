@@ -14,19 +14,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ca.cgagnier.wlednativeandroid.R
+import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
+import ca.cgagnier.wlednativeandroid.service.ble.onBlePageTouched
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceWithState
 import ca.cgagnier.wlednativeandroid.ui.components.DeviceInfoTwoRows
 import ca.cgagnier.wlednativeandroid.ui.components.DeviceWebView
 import ca.cgagnier.wlednativeandroid.ui.components.LoadingState
 import ca.cgagnier.wlednativeandroid.ui.components.rememberSaveableWebViewState
 import ca.cgagnier.wlednativeandroid.ui.components.rememberWebViewNavigator
+import org.koin.compose.koinInject
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -36,8 +43,13 @@ fun DeviceDetail(
     canNavigateBack: Boolean,
     navigateUp: () -> Unit,
 ) {
+    val connectionManager: DeviceConnectionManager = koinInject()
     val webViewState = rememberSaveableWebViewState()
     val navigator = rememberWebViewNavigator()
+    // The page failed while the device was unreachable (e.g. it needed pairing again): load it once the device is back
+    LaunchedEffect(device.isOnline) {
+        if (device.isOnline && webViewState.isError) navigator.reload()
+    }
     Scaffold(
         topBar = {
             Box {
@@ -68,7 +80,8 @@ fun DeviceDetail(
                 .padding(innerPadding)
                 .padding(horizontal = 3.dp)
                 .fillMaxSize()
-                .clip(shape = MaterialTheme.shapes.large),
+                .clip(shape = MaterialTheme.shapes.large)
+                .onTouch { connectionManager.onBlePageTouched(device.device.macAddress) },
         ) {
             DeviceWebView(
                 device.device,
@@ -118,4 +131,14 @@ fun DeviceDetailAppBar(
             }
         },
     )
+}
+
+/** Calls [onTouch] when a finger touches this element or one inside it (the web page), without taking the touch. */
+private fun Modifier.onTouch(onTouch: () -> Unit): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (event.type == PointerEventType.Press) onTouch()
+        }
+    }
 }

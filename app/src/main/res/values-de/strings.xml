@@ -58,7 +58,7 @@
     <string name="bluetooth_permission_denied">Bluetooth-Berechtigung verweigert. Schalte die Option erneut ein, um sie zu erteilen.</string>
     <string name="nearby_ble_devices">In der Nähe gefunden (Bluetooth)</string>
     <string name="ble_found_not_paired">Gefunden, nicht gekoppelt</string>
-    <string name="ble_found_in_list">In deiner Liste, zum Hinzufügen von Bluetooth antippen</string>
+    <string name="ble_found_in_list">Bereits in der Liste, zum Hinzufügen der Bluetooth-Funktion antippen</string>
     <string name="ble_pairing">Wird gekoppelt…</string>
     <string name="ble_unnamed_board">WLED (Bluetooth)</string>
     <string name="ble_signal_strength">Bluetooth-Signal: <xliff:g example="-62" id="strength">%1$d</xliff:g> dBm</string>
@@ -71,6 +71,9 @@
     <string name="ble_no_boards_found">Noch keine Boards gefunden</string>
     <string name="ble_in_use_elsewhere">Mit anderem Telefon verbunden</string>
     <string name="ble_needs_repairing">Muss neu gekoppelt werden</string>
+    <string name="ble_pair_again_title">Bluetooth</string>
+    <string name="ble_pair_again_description">Um dieses Board erneut zu koppeln, doppelklicke auf seine Taste, um das Kopplungsfenster zu öffnen, und tippe dann auf Erneut koppeln.</string>
+    <string name="ble_pair_again">Erneut koppeln</string>
     <string name="show_hidden_devices">Verborgene Geräte anzeigen</string>
     <string name="hide_hidden_devices">Verborgene Geräte ausblenden</string>
     <string name="show_offline_devices_last">Zeige Geräte, die offline sind, als letztes an</string>

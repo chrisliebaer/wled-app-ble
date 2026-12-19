@@ -50,6 +50,9 @@ struct DeviceView: View {
                     downloadFailed: { error in
                         downloadErrorMessage = error.localizedDescription
                         isShowingDownloadError = true
+                    },
+                    touched: {
+                        database.deviceConnectionManager.onBlePageTouched(macAddress: device.device.macAddress)
                     }
                 )
                 .opacity(isWebViewError ? 0 : 1)

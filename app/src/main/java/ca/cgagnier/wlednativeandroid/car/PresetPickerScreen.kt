@@ -26,8 +26,8 @@ import org.koin.core.component.inject
 class PresetPickerScreen(
     carContext: CarContext,
     private val device: Device,
-    private val current: Int?,
-    private val currentEffect: Int?,
+    private var current: Int?,
+    private var currentEffect: Int?,
 ) : Screen(carContext),
     KoinComponent {
     private val connection: CarConnection by inject()
@@ -42,6 +42,17 @@ class PresetPickerScreen(
     private var looks: PresetLooks? = null
 
     init {
+        countAsUse(device)
+        followState(device) { state ->
+            // A running playlist rather than the preset it is playing, as on the device's screen
+            val preset = state.selectedPlaylistId?.takeIf { it > 0 } ?: state.selectedPresetId?.takeIf { it > 0 }
+            val effect = state.segment?.firstOrNull()?.effect
+            if (preset != current || effect != currentEffect) {
+                current = preset
+                currentEffect = effect
+                invalidate()
+            }
+        }
         lifecycleScope.launch {
             val json = connection.call(device) { getPresets().body }
             answered = json != null

@@ -46,7 +46,7 @@ struct NearbyBoardRow: View {
 
     private var status: LocalizedStringKey {
         if board.isPairing { return "Pairing…" }
-        return board.isInList ? "In your list, tap to add Bluetooth" : "Found, not paired"
+        return board.isInList ? "Already in the list, tap to add Bluetooth functionality" : "Found, not paired"
     }
 
     var body: some View {

@@ -6,24 +6,33 @@ import androidx.car.app.Screen
 import androidx.car.app.model.Action
 import androidx.car.app.model.CarIcon
 import androidx.core.graphics.drawable.IconCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.resolveDeviceName
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
+import ca.cgagnier.wlednativeandroid.service.ble.onBlePageTouched
 import co.touchlab.kermit.Logger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.get
 
 private val logger = Logger.withTag("car.Requests")
-
-/** How often the states are read again while a car screen is shown. */
-internal const val POLL_INTERVAL_MS = 5_000L
 
 private const val RGB_MAX = 255
 private const val RGB_CHANNELS = 3
@@ -117,3 +126,36 @@ internal fun Context.pageTitle(device: Device, page: Int): String = pageTitle(de
 /** A picker's header: the device's name and the picker's name ([page]). */
 internal fun Context.pageTitle(device: Device, page: String): String =
     getString(R.string.car_page_title, carName(device), page)
+
+/**
+ * Counts each time this screen of [device]'s pages appears (opened, or uncovered by going back) as use of the device,
+ * like a touch on the phone's page: a board released after its pages were left unused connects again (see
+ * [DeviceScreen]). Android Auto limit: scrolling is handled by the car and not reported to the app.
+ */
+internal fun <S> S.countAsUse(device: Device) where S : Screen, S : KoinComponent {
+    val connectionManager: DeviceConnectionManager = get()
+    lifecycle.addObserver(
+        object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) = connectionManager.onBlePageTouched(device.macAddress)
+        },
+    )
+}
+
+/**
+ * Calls [onChange] with [device]'s state whenever it changes while this screen is shown: as received over the open
+ * connection, or as broadcast while the board is released (see [DeviceScreen]).
+ */
+internal fun <S> S.followState(device: Device, onChange: (State) -> Unit) where S : Screen, S : KoinComponent {
+    val connectionManager: DeviceConnectionManager = get()
+    lifecycleScope.launch {
+        repeatOnLifecycle(Lifecycle.State.STARTED) {
+            connectionManager.allDevicesWithState
+                .mapNotNull { devices ->
+                    devices.firstOrNull { it.device.macAddress == device.macAddress }
+                        ?.takeIf { it.isOnline || it.isNearby }?.state
+                }
+                .distinctUntilChanged()
+                .collect(onChange)
+        }
+    }
+}

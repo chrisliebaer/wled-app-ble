@@ -1,6 +1,7 @@
 package ca.cgagnier.wlednativeandroid.service.ble
 
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -9,9 +10,12 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
+import co.touchlab.kermit.Logger
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+
+private val logger = Logger.withTag("AndroidBluetoothPlatformState")
 
 /**
  * Permission, Bluetooth radio and (Android 11 and earlier) location services, updated from the system's
@@ -36,6 +40,17 @@ class AndroidBluetoothPlatformState(private val context: Context) : BluetoothPla
         }
         send(current())
         awaitClose { context.unregisterReceiver(receiver) }
+    }
+
+    override fun isBonded(bleId: String): Boolean? = try {
+        context.getSystemService(BluetoothManager::class.java)?.adapter?.getRemoteDevice(bleId)
+            ?.let { it.bondState == BluetoothDevice.BOND_BONDED }
+    } catch (e: SecurityException) {
+        logger.w(e) { "Can't read the bond with $bleId" }
+        null
+    } catch (e: IllegalArgumentException) {
+        logger.w(e) { "Can't read the bond with $bleId" }
+        null
     }
 
     private fun current(): BleAvailability {

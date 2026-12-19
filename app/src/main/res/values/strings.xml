@@ -59,7 +59,7 @@
     <string name="bluetooth_permission_denied">Bluetooth permission denied. Turn the switch on again to grant it.</string>
     <string name="nearby_ble_devices">Found Nearby (Bluetooth)</string>
     <string name="ble_found_not_paired">Found, not paired</string>
-    <string name="ble_found_in_list">In your list, tap to add Bluetooth</string>
+    <string name="ble_found_in_list">Already in the list, tap to add Bluetooth functionality</string>
     <string name="ble_pairing">Pairing…</string>
     <string name="ble_unnamed_board">WLED (Bluetooth)</string>
     <string name="ble_signal_strength">Bluetooth signal: <xliff:g example="-62" id="strength">%1$d</xliff:g> dBm</string>
@@ -72,6 +72,9 @@
     <string name="ble_no_boards_found">No boards found yet</string>
     <string name="ble_in_use_elsewhere">In use by another phone</string>
     <string name="ble_needs_repairing">Needs re-pairing</string>
+    <string name="ble_pair_again_title">Bluetooth</string>
+    <string name="ble_pair_again_description">To pair this board again, double-click its button to open the pairing window, then tap Pair again.</string>
+    <string name="ble_pair_again">Pair again</string>
     <string name="show_hidden_devices">Show Hidden Devices</string>
     <string name="hide_hidden_devices">Hide Hidden Devices</string>
     <string name="show_offline_devices_last">Show Offline Devices Last</string>

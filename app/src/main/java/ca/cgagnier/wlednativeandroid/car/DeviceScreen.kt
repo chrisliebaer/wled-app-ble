@@ -9,16 +9,15 @@ import androidx.car.app.model.ListTemplate
 import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.lifecycle.DefaultLifecycleObserver
-import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
 import ca.cgagnier.wlednativeandroid.model.wledapi.State
+import ca.cgagnier.wlednativeandroid.service.DeviceConnectionManager
+import ca.cgagnier.wlednativeandroid.service.ble.keepBleConnectedWhileUsed
 import ca.cgagnier.wlednativeandroid.util.brightnessToPercent
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import org.koin.core.component.KoinComponent
@@ -27,13 +26,19 @@ import kotlin.math.roundToInt
 
 /**
  * One device: its brightness and power buttons in the header, and a row each for its color, effect, palette and
- * preset with the current value; a row opens its picker. The state is read when the screen starts, every
- * [POLL_INTERVAL_MS] while it is shown, and after each change.
+ * preset with the current value; a row opens its picker. The state is read when the screen starts and after each
+ * change, and follows what the device reports meanwhile.
+ *
+ * The device is kept connected over BLE while this screen or one of its pickers is used. Left unused for
+ * [ca.cgagnier.wlednativeandroid.service.ble.BLE_PAGE_IDLE_TIMEOUT], the board is released and the screens stay (the
+ * car shouldn't change on its own, e.g. while the driver looks away); they show what it broadcasts meanwhile, and it
+ * connects again when a screen opens or a change is sent.
  */
 class DeviceScreen(carContext: CarContext, private val device: Device, initialState: State? = null) :
     Screen(carContext),
     KoinComponent {
     private val connection: CarConnection by inject()
+    private val connectionManager: DeviceConnectionManager by inject()
 
     /** Null until the device answered once; the list's last state at first, so the screen opens with it. */
     private var state: State? = initialState
@@ -50,6 +55,7 @@ class DeviceScreen(carContext: CarContext, private val device: Device, initialSt
     private var looks: PresetLooks? = null
 
     init {
+        countAsUse(device)
         // The effect picker goes back here from its second screen.
         // Android Auto limit: going back returns the steps of the screens it closes
         marker = MARKER
@@ -65,12 +71,13 @@ class DeviceScreen(carContext: CarContext, private val device: Device, initialSt
                 }
             },
         )
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (true) {
-                    delay(POLL_INTERVAL_MS)
-                    read()
-                }
+        // Until the screen is closed: its pickers cover it meanwhile
+        lifecycleScope.launch { connectionManager.keepBleConnectedWhileUsed(device.macAddress) }
+        followState(device) { reported ->
+            if (reported != state || !tried) {
+                state = reported
+                tried = true
+                invalidate()
             }
         }
     }

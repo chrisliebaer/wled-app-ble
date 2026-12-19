@@ -18,11 +18,15 @@ internal class FakeBleConnection(
     var connectGate: CompletableDeferred<Unit>? = null
     var disconnectCalls = 0
 
+    /** Results of the first [connect] calls, before [connectResult] applies. */
+    val connectResults = ArrayDeque<BleStatus>()
+
     override suspend fun connect(): BleStatus {
         connectCalls++
         connectGate?.await()
-        status.value = connectResult
-        return connectResult
+        val result = connectResults.removeFirstOrNull() ?: connectResult
+        status.value = result
+        return result
     }
 
     override val siMessages = MutableSharedFlow<BleMessage>()

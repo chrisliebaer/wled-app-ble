@@ -178,7 +178,7 @@ fun DeviceList(
     )
 }
 
-private fun Context.pairingMessage(result: BlePairingResult): String = when (result) {
+internal fun Context.pairingMessage(result: BlePairingResult): String = when (result) {
     is BlePairingResult.Paired -> getString(
         R.string.ble_paired,
         resolveDeviceName(result.device, getString(R.string.default_device_name)),

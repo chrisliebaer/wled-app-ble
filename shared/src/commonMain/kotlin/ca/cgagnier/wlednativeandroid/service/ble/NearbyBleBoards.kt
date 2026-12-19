@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.TimeSource
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlin.time.Duration
@@ -98,11 +99,13 @@ interface PairedBleBoardStore {
  * full scans in a row don't see it, and is added again the next time a scan sees it. Nothing here is persisted:
  * the list starts empty with the app.
  */
+@Suppress("LongParameterList") // DI constructor requires multiple dependencies
 class NearbyBleBoards(
     private val scanner: BleScanner,
     private val connectionFactory: BleConnectionFactory,
     private val store: PairedBleBoardStore,
     private val json: Json,
+    private val pairingGate: BlePairingGate,
     private val scope: CoroutineScope,
     private val onPairedBoardSeen: (BleAdvertisement) -> Unit = {},
 ) {
@@ -211,7 +214,7 @@ class NearbyBleBoards(
         connectedByPairing.update { it + bleId }
         val connection = connectionFactory.create(bleId, scope)
         return try {
-            pairWith(connection).also { logger.i { "Pairing $bleId: $it" } }
+            pairingGate.pair(bleId) { pairWith(connection) }.also { logger.i { "Pairing $bleId: $it" } }
         } finally {
             withContext(NonCancellable) {
                 connection.disconnect()
@@ -225,7 +228,7 @@ class NearbyBleBoards(
     }
 
     private suspend fun pairWith(connection: BleConnection): BlePairingResult {
-        when (connection.connect()) {
+        when (connectForPairing(connection)) {
             BleStatus.CONNECTED -> Unit
             BleStatus.NOT_PAIRED -> return BlePairingResult.NotPaired
             BleStatus.CONNECTING, BleStatus.DISCONNECTED -> return BlePairingResult.ConnectionFailed
@@ -235,6 +238,21 @@ class NearbyBleBoards(
             ?: return BlePairingResult.NoDeviceInfo
         val device = store.save(connection.bleId, info) ?: return BlePairingResult.NoDeviceInfo
         return BlePairingResult.Paired(device)
+    }
+
+    /**
+     * Connects, and tries once more after a connection that failed right away: now and then the board doesn't answer
+     * the phone's connection request (seen with the classic ESP32, whose Wi-Fi shares the radio), and a second
+     * attempt a moment later connects. A failure after a long wait isn't repeated: the board's pairing window is
+     * likely over by then.
+     */
+    private suspend fun connectForPairing(connection: BleConnection): BleStatus {
+        val start = TimeSource.Monotonic.markNow()
+        val status = connection.connect()
+        if (status != BleStatus.DISCONNECTED || start.elapsedNow() > QUICK_FAILURE) return status
+        logger.i { "Connecting to ${connection.bleId} failed right away, trying again" }
+        delay(RETRY_DELAY)
+        return connection.connect()
     }
 
     private fun decodeInfo(text: String): Info? = try {
@@ -258,6 +276,12 @@ class NearbyBleBoards(
 
         /** Full scans in a row that must miss a board before it is removed. */
         const val MISSED_SCANS_BEFORE_REMOVAL = 2
+
+        /** A pairing connection that fails within this time is tried once more, see [connectForPairing]. */
+        private val QUICK_FAILURE: Duration = 5.seconds
+
+        /** Wait before that second attempt. */
+        private val RETRY_DELAY: Duration = 1.seconds
 
         /** The board may report this phone as connected for some seconds after it disconnected. */
         private val OWN_DISCONNECTION_TIME = 10.seconds

@@ -81,9 +81,9 @@ fun DeviceListDetail(
     val selectedDeviceMacAddress = navigator.currentDestination?.contentKey as? String
     val selectedDevice = rememberSelectedDevice(devices, selectedDeviceMacAddress)
 
-    // The list needs no BLE connection, an open device does
+    // The list needs no BLE connection, an open device does while it is used
     LaunchedEffect(selectedDeviceMacAddress) {
-        selectedDeviceMacAddress?.let { deviceWebsocketListViewModel.keepBleConnected(it) }
+        selectedDeviceMacAddress?.let { deviceWebsocketListViewModel.keepBleConnectedWhileUsed(it) }
     }
 
     val showSoundSync by deviceWebsocketListViewModel.soundSyncBetaEnabled.collectAsStateWithLifecycle()

@@ -12,6 +12,8 @@ struct WebView: UIViewRepresentable {
     @Binding var isDownloading: Bool
     let downloadCompleted: (URL) -> Void
     var downloadFailed: (Error) -> Void = { _ in }
+    /// Called when a finger touches the page; the page still gets the touch.
+    var touched: () -> Void = {}
 
     static let userAgentApplicationName = "wled-native/1"
 
@@ -62,6 +64,12 @@ struct WebView: UIViewRepresentable {
         webView.backgroundColor = UIColor.clear
         webView.uiDelegate = context.coordinator
         webView.navigationDelegate = context.coordinator
+        // Sees every touch without taking it from the page: recognized at once, alongside the page's own gestures
+        let touches = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.onTouch))
+        touches.minimumPressDuration = 0
+        touches.cancelsTouchesInView = false
+        touches.delegate = context.coordinator
+        webView.addGestureRecognizer(touches)
         return webView
     }
 
@@ -117,7 +125,8 @@ struct WebView: UIViewRepresentable {
 
 extension WebView {
     @MainActor
-    class Coordinator: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate, UIDocumentPickerDelegate {
+    class Coordinator: NSObject, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate, UIDocumentPickerDelegate,
+        UIGestureRecognizerDelegate {
         /// WebKit error code (`WebKitErrorFrameLoadInterruptedByPolicyChange`) emitted when a navigation
         /// is converted into a `WKDownload` (e.g. exporting `presets.json` or `cfg.json` from WLED).
         nonisolated static let frameLoadInterruptedByPolicyChangeErrorCode = 102
@@ -134,6 +143,17 @@ extension WebView {
 
         init(_ parent: WebView) {
             self.parent = parent
+        }
+
+        @objc func onTouch(_ recognizer: UILongPressGestureRecognizer) {
+            if recognizer.state == .began { parent.touched() }
+        }
+
+        nonisolated func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            true
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {

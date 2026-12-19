@@ -35,6 +35,7 @@ class MacroPickerScreen(carContext: CarContext, private val device: Device) :
     private var running: Int? = null
 
     init {
+        countAsUse(device)
         lifecycleScope.launch {
             val json = connection.call(device) { getPresets().body }
             answered = json != null

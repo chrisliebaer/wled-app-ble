@@ -39,7 +39,7 @@ class KableBleScanner : BleScanner {
             match { services = listOf(serviceUuid) }
         }
     }.advertisements.map {
-        val data = it.serviceData(serviceUuid)
+        val data = it.manufacturerData(BleBroadcast.COMPANY_ID)
         BleAdvertisement(
             bleId = it.identifier.toString(),
             name = it.name,

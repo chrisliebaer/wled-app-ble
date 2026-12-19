@@ -20,7 +20,7 @@ import java.text.Collator
  * The device's effects in groups by first letter, A to Z (Android Auto limit: a car list shows at most 100 rows);
  * the group with the current effect ([current]) names it. A group opens its effects in an [EffectPickerScreen].
  */
-class EffectGroupsScreen(carContext: CarContext, private val device: Device, private val current: Int?) :
+class EffectGroupsScreen(carContext: CarContext, private val device: Device, private var current: Int?) :
     Screen(carContext),
     KoinComponent {
     private val connection: CarConnection by inject()
@@ -30,6 +30,14 @@ class EffectGroupsScreen(carContext: CarContext, private val device: Device, pri
     private var names: List<String> = emptyList()
 
     init {
+        countAsUse(device)
+        followState(device) { state ->
+            val effect = state.segment?.firstOrNull()?.effect
+            if (effect != current) {
+                current = effect
+                invalidate()
+            }
+        }
         lifecycleScope.launch {
             names = CarDeviceData.effects(connection, device).orEmpty()
             groups = effectGroups(names)

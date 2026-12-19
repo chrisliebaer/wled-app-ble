@@ -12,11 +12,13 @@ import androidx.lifecycle.lifecycleScope
 import ca.cgagnier.wlednativeandroid.R
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.JsonPost
+import ca.cgagnier.wlednativeandroid.util.brightnessToPercent
 import ca.cgagnier.wlednativeandroid.util.percentToBrightness
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
-import kotlin.math.abs
 
 /** Steps a car can choose from, in percent: 100, 75, 50, 25, 0 (off). */
 private const val BRIGHTNESS_STEP = 25
@@ -28,9 +30,21 @@ private val BRIGHTNESS_STEPS = (BRIGHTNESS_STEP_COUNT downTo 0).map { it * BRIGH
  * closest step stands for any other brightness); the one closest to the current brightness ([current], in percent; 0
  * while off) is selected. Choosing one sets it and goes back; 0 switches the device off.
  */
-class BrightnessPickerScreen(carContext: CarContext, private val device: Device, private val current: Int?) :
+class BrightnessPickerScreen(carContext: CarContext, private val device: Device, private var current: Int?) :
     Screen(carContext),
     KoinComponent {
+    init {
+        countAsUse(device)
+        followState(device) { state ->
+            // 0 while off, as the device's screen opens it
+            val percent = if (state.isOn == true) state.brightness?.let { brightnessToPercent(it).roundToInt() } else 0
+            if (percent != current) {
+                current = percent
+                invalidate()
+            }
+        }
+    }
+
     private val connection: CarConnection by inject()
 
     override fun onGetTemplate(): Template {

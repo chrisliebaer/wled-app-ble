@@ -34,6 +34,12 @@ fun interface BluetoothPlatformState {
      * iOS: must not trigger the system Bluetooth prompt (only the Settings switch asks for access).
      */
     fun availability(): Flow<BleAvailability>
+
+    /**
+     * Whether this phone has a bond (pairing keys) with the board [bleId]. Null when the platform doesn't tell
+     * (iOS) or can't check right now.
+     */
+    fun isBonded(bleId: String): Boolean? = null
 }
 
 /**

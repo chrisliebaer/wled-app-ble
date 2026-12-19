@@ -25,6 +25,9 @@ import kotlin.time.Duration.Companion.seconds
  * @property color Red, green and blue of the main segment's first color.
  * @property rssi Signal strength in dBm.
  * @property hasWifi The board is connected to a network, not necessarily the one this phone is on.
+ * @property effect The main segment's effect.
+ * @property preset The running playlist, else the preset (a playlist is a preset too); 0 when none.
+ * @property palette The main segment's palette.
  */
 data class BleBroadcast(
     val isOn: Boolean,
@@ -33,30 +36,50 @@ data class BleBroadcast(
     val color: List<Int>,
     val rssi: Int,
     val hasWifi: Boolean = false,
+    val effect: Int = 0,
+    val preset: Int = 0,
+    val palette: Int = 0,
 ) {
     val state: State
-        get() = State(isOn = isOn, brightness = brightness, segment = listOf(Segment(colors = listOf(color))))
+        get() = State(
+            isOn = isOn,
+            brightness = brightness,
+            selectedPresetId = preset,
+            segment = listOf(Segment(colors = listOf(color), effect = effect, palette = palette)),
+        )
 
     /** This state after the change [patch]. */
     fun with(patch: State): BleBroadcast = copy(isOn = patch.isOn ?: isOn, brightness = patch.brightness ?: brightness)
 
     companion object {
         const val UNKNOWN_RSSI = -100
+
+        /** The broadcast is the board's manufacturer data under this company ID (Espressif). */
+        const val COMPANY_ID = 0x02E5
         private const val FLAG_ON = 0x01
         private const val FLAG_BUSY = 0x02
         private const val FLAG_WIFI = 0x04
         private const val COLOR_START = 2
-        private const val LENGTH = 5
+        private const val EFFECT = 5
+        private const val PRESET = 6
+        private const val PALETTE = 7
+        private const val LENGTH = 8
         private const val MAC_LENGTH = 6
 
         /** What a board in [state] will broadcast once this phone isn't connected any more. */
-        fun of(state: State, rssi: Int): BleBroadcast = BleBroadcast(
-            isOn = state.isOn == true,
-            isBusy = false,
-            brightness = state.brightness ?: 0,
-            color = state.segment?.firstOrNull()?.colors?.firstOrNull().orEmpty(),
-            rssi = rssi,
-        )
+        fun of(state: State, rssi: Int): BleBroadcast {
+            val segment = state.segment?.firstOrNull()
+            return BleBroadcast(
+                isOn = state.isOn == true,
+                isBusy = false,
+                brightness = state.brightness ?: 0,
+                color = segment?.colors?.firstOrNull().orEmpty(),
+                rssi = rssi,
+                effect = segment?.effect ?: 0,
+                preset = state.selectedPlaylistId?.takeIf { it > 0 } ?: state.selectedPresetId ?: 0,
+                palette = segment?.palette ?: 0,
+            )
+        }
 
         /** @return null when [data] isn't a state, e.g. from firmware that doesn't send one. */
         fun parse(data: ByteArray?, rssi: Int): BleBroadcast? {
@@ -66,9 +89,12 @@ data class BleBroadcast(
                 isOn = bytes[0] and FLAG_ON != 0,
                 isBusy = bytes[0] and FLAG_BUSY != 0,
                 brightness = bytes[1],
-                color = bytes.subList(COLOR_START, LENGTH),
+                color = bytes.subList(COLOR_START, EFFECT),
                 rssi = rssi,
                 hasWifi = bytes[0] and FLAG_WIFI != 0,
+                effect = bytes[EFFECT],
+                preset = bytes[PRESET],
+                palette = bytes[PALETTE],
             )
         }
 

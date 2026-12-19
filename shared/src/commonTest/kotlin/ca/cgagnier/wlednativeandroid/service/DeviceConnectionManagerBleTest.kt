@@ -3,11 +3,15 @@ package ca.cgagnier.wlednativeandroid.service
 import ca.cgagnier.wlednativeandroid.model.Device
 import ca.cgagnier.wlednativeandroid.model.wledapi.DeviceStateInfo
 import ca.cgagnier.wlednativeandroid.repository.ConnectionPreference
+import ca.cgagnier.wlednativeandroid.service.ble.BLE_PAGE_IDLE_TIMEOUT
 import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
 import ca.cgagnier.wlednativeandroid.service.ble.BleProtocol
+import ca.cgagnier.wlednativeandroid.service.ble.awaitBlePageIdle
 import ca.cgagnier.wlednativeandroid.service.ble.isMissingBleDevice
 import ca.cgagnier.wlednativeandroid.service.ble.keepBleConnected
+import ca.cgagnier.wlednativeandroid.service.ble.keepBleConnectedWhileUsed
+import ca.cgagnier.wlednativeandroid.service.ble.onBlePageTouched
 import ca.cgagnier.wlednativeandroid.service.websocket.ConnectionLink
 import ca.cgagnier.wlednativeandroid.service.websocket.DeviceTransport
 import kotlinx.coroutines.CompletableDeferred
@@ -28,6 +32,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** How [DeviceConnectionManager] handles devices paired over BLE. */
@@ -40,6 +45,16 @@ class DeviceConnectionManagerBleTest {
     private fun TestScope.managing(device: Device): DeviceConnectionManager = createTestManager(store, factory).also {
         store.allDevicesFlow.value = listOf(device)
         advanceUntilIdle()
+    }
+
+    /** A device connected over BLE. */
+    private fun TestScope.onlineOverBle(): DeviceConnectionManager {
+        val manager = managing(Device(macAddress = MAC, address = ADDRESS, bleId = BLE_ID))
+        val connection = factory.createdConnections.getValue(ADDRESS)
+        connection.link.value = ConnectionLink(transport = DeviceTransport.BLE, bleRssi = -60)
+        connection.emitStateInfo(stateInfoReporting(ADDRESS))
+        runCurrent()
+        return manager
     }
 
     private fun stateInfoReporting(ip: String): DeviceStateInfo = DeviceStateInfo.createMock(version = "0.15.0").let {
@@ -316,23 +331,116 @@ class DeviceConnectionManagerBleTest {
         assertTrue(connection.isBleWanted)
 
         page.cancel()
-        advanceTimeBy(4.seconds)
-        assertTrue(connection.isBleWanted)
-        advanceTimeBy(2.seconds)
+        runCurrent()
         assertFalse(connection.isBleWanted)
     }
 
     @Test
-    fun aChangedStateConnectsTheDeviceForAShortTime() = runTest {
+    fun aChangedStateConnectsTheDeviceOnlyToSendIt() = runTest {
         val manager = seen(BROADCAST)
         val connection = factory.createdConnections.getValue(ADDRESS)
+        connection.sendStateDeferred = CompletableDeferred()
 
-        assertTrue(manager.setPower(MAC, isOn = false))
-
-        assertEquals(false, manager.device.state?.isOn)
+        val sent = async { manager.setPower(MAC, isOn = false) }
+        runCurrent()
         assertTrue(connection.isBleWanted)
-        advanceTimeBy(6.seconds)
+
+        connection.sendStateDeferred?.complete(true)
+        assertTrue(sent.await())
+        assertEquals(false, manager.device.state?.isOn)
         assertFalse(connection.isBleWanted)
+    }
+
+    @Test
+    fun aBlePageIsIdleAfterTwoMinutesWithoutRequests() = runTest {
+        val manager = onlineOverBle()
+        val idle = backgroundScope.async { manager.awaitBlePageIdle(MAC) }
+
+        advanceTimeBy(BLE_PAGE_IDLE_TIMEOUT - 1.seconds)
+        assertFalse(idle.isCompleted)
+        advanceTimeBy(2.seconds)
+        assertTrue(idle.isCompleted)
+    }
+
+    @Test
+    fun aRequestStartsTheIdleTimeAgain() = runTest {
+        val manager = onlineOverBle()
+        val idle = backgroundScope.async { manager.awaitBlePageIdle(MAC) }
+
+        advanceTimeBy(90.seconds)
+        manager.requestOverBle(MAC, "GET /json/si".encodeToByteArray())
+        advanceTimeBy(90.seconds)
+        assertFalse(idle.isCompleted)
+        advanceTimeBy(31.seconds)
+        assertTrue(idle.isCompleted)
+    }
+
+    @Test
+    fun aRunningRequestHoldsTheIdleTime() = runTest {
+        val manager = onlineOverBle()
+        val connection = factory.createdConnections.getValue(ADDRESS)
+        connection.bleGate = CompletableDeferred()
+        val idle = backgroundScope.async { manager.awaitBlePageIdle(MAC) }
+        backgroundScope.launch { manager.requestOverBle(MAC, "POST /update".encodeToByteArray()) }
+
+        advanceTimeBy(5.minutes)
+        assertFalse(idle.isCompleted)
+        connection.bleGate?.complete(Unit)
+        advanceTimeBy(BLE_PAGE_IDLE_TIMEOUT + 1.seconds)
+        assertTrue(idle.isCompleted)
+    }
+
+    @Test
+    fun anIdlePageReleasesTheBoardUntilTheNextRequest() = runTest {
+        val manager = onlineOverBle()
+        val connection = factory.createdConnections.getValue(ADDRESS)
+        backgroundScope.launch { manager.keepBleConnectedWhileUsed(MAC) }
+        runCurrent()
+        assertTrue(connection.isBleWanted)
+
+        advanceTimeBy(BLE_PAGE_IDLE_TIMEOUT + 1.seconds)
+        assertFalse(connection.isBleWanted)
+
+        manager.requestOverBle(MAC, "GET /json/si".encodeToByteArray())
+        runCurrent()
+        assertTrue(connection.isBleWanted)
+    }
+
+    @Test
+    fun aTouchConnectsAnIdlePageAgain() = runTest {
+        val manager = onlineOverBle()
+        val connection = factory.createdConnections.getValue(ADDRESS)
+        backgroundScope.launch { manager.keepBleConnectedWhileUsed(MAC) }
+        advanceTimeBy(BLE_PAGE_IDLE_TIMEOUT + 1.seconds)
+        assertFalse(connection.isBleWanted)
+
+        manager.onBlePageTouched(MAC)
+        runCurrent()
+
+        assertTrue(connection.isBleWanted)
+    }
+
+    @Test
+    fun aTouchStartsTheIdleTimeAgain() = runTest {
+        val manager = onlineOverBle()
+        val idle = backgroundScope.async { manager.awaitBlePageIdle(MAC) }
+
+        advanceTimeBy(90.seconds)
+        manager.onBlePageTouched(MAC)
+        advanceTimeBy(90.seconds)
+        assertFalse(idle.isCompleted)
+        advanceTimeBy(31.seconds)
+        assertTrue(idle.isCompleted)
+    }
+
+    @Test
+    fun aPageOverWifiIsNeverIdle() = runTest {
+        val manager = onlineOverBle()
+        factory.createdConnections.getValue(ADDRESS).link.value = ConnectionLink(transport = DeviceTransport.WIFI)
+        val idle = backgroundScope.async { manager.awaitBlePageIdle(MAC) }
+
+        advanceTimeBy(5.minutes)
+        assertFalse(idle.isCompleted)
     }
 
     @Test
@@ -477,7 +585,7 @@ class DeviceConnectionManagerBleTest {
         runCurrent()
 
         page.cancel()
-        advanceTimeBy(6.seconds)
+        runCurrent()
         connection.pause()
         runCurrent()
 

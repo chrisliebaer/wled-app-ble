@@ -266,6 +266,20 @@ class WifiOrBleConnectionTest {
     }
 
     @Test
+    fun anOpenPageGetsTheStateReadOnConnecting() = runTest {
+        val connection = connection(isBleWanted = false)
+        val updates = mutableListOf<String>()
+        backgroundScope.launch { connection.bleUpdates.collect { updates += it.bodyText() } }
+        runCurrent()
+
+        connection.setBleWanted(true)
+        wifi.failedConnectAttempts.value = 2
+        runCurrent()
+
+        assertEquals(listOf(encode(stateInfo)), updates)
+    }
+
+    @Test
     fun overBleRequestsGoToTheBoard() = runTest {
         val connection = connectedOverBle()
 

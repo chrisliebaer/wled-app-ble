@@ -56,9 +56,20 @@ private val RAINBOW = intArrayOf(
  * The web UI's quick colors and Random as tiles; the current one ([current]) has a ring. A tap sets the main color of
  * the first segment and goes back.
  */
-class ColorPickerScreen(carContext: CarContext, private val device: Device, private val current: Int?) :
+class ColorPickerScreen(carContext: CarContext, private val device: Device, private var current: Int?) :
     Screen(carContext),
     KoinComponent {
+    init {
+        countAsUse(device)
+        followState(device) { state ->
+            val color = state.segment?.firstOrNull()?.colors.segmentColors().firstOrNull()
+            if (color != current) {
+                current = color
+                invalidate()
+            }
+        }
+    }
+
     private val connection: CarConnection by inject()
 
     /** The color being set, shown as loading; -1 while Random is being set. */

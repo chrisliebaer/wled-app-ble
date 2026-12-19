@@ -12,6 +12,8 @@ import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcast
 import ca.cgagnier.wlednativeandroid.service.ble.BleBroadcasts
 import ca.cgagnier.wlednativeandroid.service.ble.BleConnection
 import ca.cgagnier.wlednativeandroid.service.ble.BleMessage
+import ca.cgagnier.wlednativeandroid.service.ble.BleRequests
+import ca.cgagnier.wlednativeandroid.service.ble.awaitBlePageIdle
 import ca.cgagnier.wlednativeandroid.service.ble.BleUsers
 import ca.cgagnier.wlednativeandroid.service.ble.isWaitingForBle
 import ca.cgagnier.wlednativeandroid.service.update.RepositoryIdResolver
@@ -43,10 +45,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -57,6 +59,7 @@ private const val TAG = "DeviceConnectionManager"
 private val logger = Logger.withTag(TAG)
 
 const val DEFAULT_BACKGROUND_PAUSE_DELAY_MS = 2_000L
+
 const val DEFAULT_LAST_SEEN_PERSIST_INTERVAL_MS = 30_000L
 const val DEFAULT_UPDATE_CHECK_CACHE_TTL_MS = 3_600_000L // 1 hour
 const val DEFAULT_UPDATE_CHECK_RETRY_INTERVAL_MS = 60_000L // 1 minute
@@ -103,8 +106,8 @@ class DeviceConnectionManager(
     private val _isPaused = MutableStateFlow(config.isPausedAtStart)
     val isPaused: StateFlow<Boolean> = _isPaused.asStateFlow()
 
-    /** Number of requests over BLE that wait for their answer: [onBackground] lets them finish. */
-    private val runningBleRequests = MutableStateFlow(0)
+    /** The requests over BLE: [onBackground] lets them finish, [awaitBlePageIdle] counts from the last one. */
+    internal val bleRequests = BleRequests()
 
     private val pendingChanges = PendingChanges(managerScope) { mac, reported ->
         updateDevice(mac) { it.copy(stateInfo = reported) }
@@ -118,7 +121,7 @@ class DeviceConnectionManager(
         }
     }
 
-    internal val bleUsers = BleUsers(managerScope) { mac, isUsed ->
+    internal val bleUsers = BleUsers { mac, isUsed ->
         // Until the board broadcasts again, its last state is shown
         _allDevicesWithState.value.firstOrNull { it.device.macAddress == mac }
             ?.takeIf { !isUsed && it.isOnline && it.link.transport == DeviceTransport.BLE }
@@ -572,7 +575,7 @@ class DeviceConnectionManager(
             pauseJob?.cancel()
             pauseJob = managerScope.launch {
                 delay(config.backgroundPauseDelayMs)
-                runningBleRequests.first { it == 0 } // E.g. a firmware update
+                bleRequests.awaitNoneRunning() // E.g. a firmware update
                 val connections = synchronized(lock) {
                     if (!isActive) return@launch
                     _isPaused.value = true
@@ -662,7 +665,7 @@ class DeviceConnectionManager(
         onProgress: (Int) -> Unit = {},
     ): BleMessage? {
         val connection = synchronized(lock) { sessions[mac]?.connection } ?: return null
-        return runningBleRequests.countWhile {
+        return bleRequests.track(mac) {
             bleUsers.use(mac) { connection.requestOverBle(data, timeout, onProgress) }
         }
     }
@@ -850,16 +853,6 @@ private fun hasMetadataChanged(current: DeviceWithState, deviceToUse: Device, st
         current.device.skipUpdateTag != deviceToUse.skipUpdateTag
 
     return firmwareChanged || hardwareChanged || settingsChanged
-}
-
-/** Counts [block] in this number while it runs. */
-private inline fun <T> MutableStateFlow<Int>.countWhile(block: () -> T): T {
-    update { it + 1 }
-    return try {
-        block()
-    } finally {
-        update { it - 1 }
-    }
 }
 
 /** The last state received, as the board will broadcast it. */
