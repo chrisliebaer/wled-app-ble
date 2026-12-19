@@ -140,6 +140,11 @@ class DeviceScreen(carContext: CarContext, private val device: Device, initialSt
     }
 
     private fun paletteRow(effect: Int?, paletteId: Int?, colors: List<Int>): Row {
+        // Like the web UI: greyed out while the effect draws without a palette (enabled until the metadata is read)
+        val used = effect == null || looks?.usesPalette(effect) != false
+        if (!used) {
+            return settingRow(R.string.car_palette, carContext.getString(R.string.car_palette_not_used), open = null)
+        }
         // "Default" shows the palette the effect draws with
         val drawn = paletteId?.let { looks?.paletteDrawn(effect, it) ?: it }
         val picture = drawn?.let { paletteStops[it]?.paletteColors(colors, it) }?.let { paletteTilePicture(it) }
@@ -162,19 +167,19 @@ class DeviceScreen(carContext: CarContext, private val device: Device, initialSt
         }
     }
 
+    /** A row that opens a picker; without [open] it is greyed out and can't be tapped. */
     private fun settingRow(
         title: Int,
         value: String?,
         picture: androidx.car.app.model.CarIcon? = null,
-        open: () -> Unit,
+        open: (() -> Unit)?,
     ) = Row.Builder()
         .setTitle(carContext.getString(title))
         .apply {
             value?.let { addText(it) }
             picture?.let { setImage(it, Row.IMAGE_TYPE_LARGE) }
+            if (open != null) setBrowsable(true).setOnClickListener(open) else setEnabled(false)
         }
-        .setBrowsable(true)
-        .setOnClickListener(open)
         .build()
 
     private fun change(patch: JsonPost) {
