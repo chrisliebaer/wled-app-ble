@@ -9,6 +9,9 @@ class ShownScreens(private val connectionManager: DeviceConnectionManager) {
 
     private val shown = mutableSetOf<Where>()
 
+    val isAnyShown: Boolean
+        @Synchronized get() = shown.isNotEmpty()
+
     @Synchronized
     fun shown(where: Where) {
         shown += where

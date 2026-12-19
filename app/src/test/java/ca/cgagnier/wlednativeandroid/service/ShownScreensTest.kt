@@ -2,6 +2,8 @@ package ca.cgagnier.wlednativeandroid.service
 
 import io.mockk.mockk
 import io.mockk.verify
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class ShownScreensTest {
@@ -20,6 +22,17 @@ class ShownScreensTest {
         shownScreens.hidden(ShownScreens.Where.Car)
 
         verify(exactly = 1) { connectionManager.onBackground() }
+    }
+
+    @Test
+    fun `a screen counts as shown until all are hidden`() {
+        shownScreens.shown(ShownScreens.Where.Phone)
+        shownScreens.shown(ShownScreens.Where.Car)
+        shownScreens.hidden(ShownScreens.Where.Phone)
+        assertTrue(shownScreens.isAnyShown)
+
+        shownScreens.hidden(ShownScreens.Where.Car)
+        assertFalse(shownScreens.isAnyShown)
     }
 
     @Test

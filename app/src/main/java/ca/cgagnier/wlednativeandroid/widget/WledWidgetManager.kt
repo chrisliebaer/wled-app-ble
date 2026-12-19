@@ -106,6 +106,9 @@ class WledWidgetManager internal constructor(
 
         /** Over Wi-Fi, a device usually answers within this time; then nothing has to connect over BLE. */
         internal const val WIFI_HEAD_START_MILLIS = 1_000L
+
+        /** An unchanged broadcast updates the widget only after this time, for its "updated" time. */
+        internal const val UNCHANGED_BROADCAST_MILLIS = 30_000L
     }
 
     /**
@@ -216,6 +219,25 @@ class WledWidgetManager internal constructor(
         if (isUpdatedSince(context, glanceId, stateData, requestedAtMillis)) return
         updateWidgetsForMacAddress(context, newData)
     }
+
+    /**
+     * Shows [broadcast], heard while the app is closed ([WidgetBroadcastScan]), on the widgets of the device with
+     * [macAddress]. Skipped when the widget shows the same and was updated within [UNCHANGED_BROADCAST_MILLIS].
+     */
+    suspend fun showBroadcast(context: Context, macAddress: String, broadcast: BleBroadcast) {
+        val widgetData = findWidgetData(context, macAddress) ?: return
+        val device = deviceRepository.findDeviceByMacAddress(macAddress) ?: return
+        val newData = bleState(context, widgetData, device, broadcast.state, broadcast.rssi)
+
+        val isUnchanged = newData.copy(lastUpdated = widgetData.lastUpdated, bleRssi = widgetData.bleRssi) == widgetData
+        if (isUnchanged && newData.lastUpdated - widgetData.lastUpdated < UNCHANGED_BROADCAST_MILLIS) return
+        updateWidgetsForMacAddress(context, newData)
+    }
+
+    private suspend fun findWidgetData(context: Context, macAddress: String): WidgetStateData? =
+        widgetStorage.getGlanceIds(context).firstNotNullOfOrNull { glanceId ->
+            widgetStorage.getWidgetState(context, glanceId)?.takeIf { it.macAddress == macAddress }
+        }
 
     suspend fun toggleState(context: Context, glanceId: GlanceId, targetState: Boolean) {
         val stateData = widgetStorage.getWidgetState(context, glanceId) ?: return

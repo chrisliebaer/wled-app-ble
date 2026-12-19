@@ -8,6 +8,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import ca.cgagnier.wlednativeandroid.di.appModule
 import ca.cgagnier.wlednativeandroid.service.ShownScreens
 import ca.cgagnier.wlednativeandroid.service.WidgetStateSync
+import ca.cgagnier.wlednativeandroid.widget.WidgetBroadcastScan
 import ca.cgagnier.wlednativeandroid.widget.WidgetPreviewPublisher
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
@@ -40,5 +41,6 @@ class DevicesApplication : Application() {
         }
 
         WidgetPreviewPublisher.publishIfNeeded(this)
+        WidgetBroadcastScan.start(this) // e.g. after Bluetooth was switched off and on
     }
 }

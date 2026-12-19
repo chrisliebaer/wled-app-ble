@@ -250,6 +250,41 @@ class WledWidgetManagerTest {
     }
 
     @Test
+    fun `showBroadcast shows a board heard in the background on its widgets`() = runTest {
+        val glanceId = registerPairedWidget(answer = null)
+
+        widgetManager.showBroadcast(context, "AA1122334455", broadcast)
+
+        val saved = widgetStorage.savedUpdates.getValue(glanceId)
+        assertTrue(saved.isOnline)
+        assertTrue(saved.isOn)
+        assertEquals(-71, saved.bleRssi)
+        verify(exactly = 0) { deviceApiFactory.create(any<String>(), any()) }
+    }
+
+    @Test
+    fun `showBroadcast skips an unchanged broadcast shortly after the last update`() = runTest {
+        val glanceId = registerPairedWidget(answer = null)
+        widgetManager.showBroadcast(context, "AA1122334455", broadcast)
+        widgetStorage.savedUpdates.clear()
+
+        widgetManager.showBroadcast(context, "AA1122334455", broadcast.copy(rssi = -80))
+        assertNull(widgetStorage.savedUpdates[glanceId])
+
+        widgetManager.showBroadcast(context, "AA1122334455", broadcast.copy(isOn = false))
+        assertFalse(widgetStorage.savedUpdates.getValue(glanceId).isOn)
+    }
+
+    @Test
+    fun `showBroadcast ignores boards without a widget`() = runTest {
+        registerPairedWidget(answer = null)
+
+        widgetManager.showBroadcast(context, "BB0000000000", broadcast)
+
+        assertTrue(widgetStorage.savedUpdates.isEmpty())
+    }
+
+    @Test
     fun `toggleOverBle shows the target at once and then the board's state`() = runTest {
         val glanceId = registerPairedWidget(answer = null)
         readBroadcast = { broadcast.copy(isOn = false) }

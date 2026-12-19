@@ -90,6 +90,11 @@
                 android:resource="@xml/wled_widget_info" />
         </receiver>
 
+        <!-- Gets the boards' broadcasts that Android hears for the widgets while the app is closed -->
+        <receiver
+            android:name=".widget.WidgetBroadcastReceiver"
+            android:exported="false" />
+
         <activity
             android:name=".widget.WledWidgetConfigureActivity"
             android:exported="true"

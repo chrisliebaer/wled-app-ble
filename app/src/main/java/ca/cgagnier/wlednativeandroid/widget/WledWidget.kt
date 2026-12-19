@@ -50,6 +50,8 @@ class WledWidgetReceiver :
         appWidgetIds: IntArray,
     ) {
         super.onUpdate(context, appWidgetManager, appWidgetIds)
+        // Also after a restart or an app update, which end it
+        WidgetBroadcastScan.start(context)
         val pendingResult = goAsync()
 
         // Refresh state for all widgets
@@ -60,5 +62,10 @@ class WledWidgetReceiver :
                 pendingResult?.finish()
             }
         }
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        WidgetBroadcastScan.stop(context) // the last widget was removed
     }
 }
