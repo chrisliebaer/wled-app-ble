@@ -11,6 +11,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.ParcelUuid
 import androidx.core.content.IntentCompat
 import ca.cgagnier.wlednativeandroid.service.ShownScreens
@@ -38,9 +39,12 @@ object WidgetBroadcastScan {
     /** Android collects the broadcasts meanwhile and wakes the app once with all of them, where the chip can. */
     private const val REPORT_DELAY_MS = 10_000L
 
-    /** Starts the scan, or starts it again: Android would add a second one with the same receiver. */
+    /**
+     * Starts the scan, or starts it again: Android would add a second one with the same receiver. Android 8 and later
+     * only; before, the widgets keep their regular update.
+     */
     fun start(context: Context) {
-        if (!hasWidgets(context)) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !hasWidgets(context)) return
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return
         val scanner = adapter.bluetoothLeScanner ?: return // Bluetooth is off
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid.fromString(BleProtocol.SERVICE_UUID)).build()
@@ -58,6 +62,7 @@ object WidgetBroadcastScan {
     }
 
     fun stop(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val scanner = context.getSystemService(BluetoothManager::class.java)?.adapter?.bluetoothLeScanner ?: return
         try {
             scanner.stopScan(pendingIntent(context))
