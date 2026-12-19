@@ -83,7 +83,8 @@ final class WidgetBroadcastScan: NSObject {
 extension WidgetBroadcastScan: CBCentralManagerDelegate {
     nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
         MainActor.assumeIsolated {
-            scanIfPoweredOn(central)
+            // The stored manager (the same one): the parameter may not be passed into the main actor
+            if let central = self.central { scanIfPoweredOn(central) }
         }
     }
 
