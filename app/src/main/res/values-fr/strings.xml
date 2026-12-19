@@ -304,6 +304,7 @@
     <string name="car_effect">Effet</string>
     <string name="car_palette">Palette</string>
     <string name="car_palette_not_used">Non utilisée par cet effet</string>
+    <string name="car_palette_none">Aucune</string>
     <string name="car_preset_title">Préréglage</string>
     <string name="car_preset_none">Aucun</string>
     <string name="car_text_separator">" · "</string>
