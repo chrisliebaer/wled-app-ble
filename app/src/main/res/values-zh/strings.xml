@@ -304,6 +304,7 @@
     <string name="car_preset_none">无</string>
     <string name="car_text_separator">" · "</string>
     <string name="car_text_preset">预设：%1$s</string>
+    <string name="car_text_playlist">播放列表：%1$s</string>
     <string name="car_text_effect">效果：%1$s</string>
     <string name="car_text_palette">调色板：%1$s</string>
     <string name="car_text_brightness">%1$d%%</string>

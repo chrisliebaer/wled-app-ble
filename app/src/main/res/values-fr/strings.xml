@@ -309,6 +309,7 @@
     <string name="car_preset_none">Aucun</string>
     <string name="car_text_separator">" · "</string>
     <string name="car_text_preset">Préréglage : %1$s</string>
+    <string name="car_text_playlist">Liste de lecture : %1$s</string>
     <string name="car_text_effect">Effet : %1$s</string>
     <string name="car_text_palette">Palette : %1$s</string>
     <string name="car_text_brightness">%1$d%%</string>
