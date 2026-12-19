@@ -183,6 +183,7 @@ struct DeviceListView: View {
             case .active:
                 viewModel.onResume()
                 bluetoothAuthorization.refresh()  // access may have changed in the Settings app
+                WidgetBroadcastScan.shared.start()  // e.g. Bluetooth was just allowed, or a widget added or removed
             case .background:
                 viewModel.onPause()
             case .inactive:

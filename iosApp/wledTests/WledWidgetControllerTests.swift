@@ -180,4 +180,69 @@ struct WledWidgetControllerTests {
         #expect(snapshot?.isOn == true)
         #expect(snapshot?.color == cachedColor)
     }
+
+    // MARK: - Broadcasts heard in the background
+
+    private func broadcast(isOn: Bool, rssi: Int32 = -70) -> BleBroadcast {
+        BleBroadcast(
+            isOn: isOn,
+            isBusy: false,
+            brightness: 128,
+            color: [255, 0, 0].map { KotlinInt(int: $0) },
+            rssi: rssi,
+            hasWifi: false,
+            effect: 0,
+            preset: 0,
+            palette: 0
+        )
+    }
+
+    @Test func showBroadcastShowsTheBoardsState() async throws {
+        try await insertDevice()
+
+        let updated = await controller.showBroadcast(macAddress: mac, broadcast: broadcast(isOn: true))
+
+        #expect(updated)
+        let saved = try #require(snapshotStore.load(macAddress: mac))
+        #expect(saved.isOnline)
+        #expect(saved.isOn)
+        #expect(saved.bleRssi == -70)
+        #expect(StubURLProtocol.requests(for: host).isEmpty)
+    }
+
+    @Test func showBroadcastSkipsAnUnchangedBroadcastShortlyAfterTheLastUpdate() async throws {
+        try await insertDevice()
+        await controller.showBroadcast(macAddress: mac, broadcast: broadcast(isOn: true), nowMs: 1_000)
+
+        let unchanged = await controller.showBroadcast(
+            macAddress: mac, broadcast: broadcast(isOn: true, rssi: -80), nowMs: 2_000
+        )
+        let changed = await controller.showBroadcast(macAddress: mac, broadcast: broadcast(isOn: false), nowMs: 3_000)
+        let later = await controller.showBroadcast(macAddress: mac, broadcast: broadcast(isOn: false), nowMs: 40_000)
+
+        #expect(!unchanged)
+        #expect(changed)
+        #expect(later)
+    }
+
+    @Test func showBroadcastIgnoresUnknownBoards() async {
+        let updated = await controller.showBroadcast(macAddress: mac, broadcast: broadcast(isOn: true))
+
+        #expect(!updated)
+        #expect(snapshotStore.load(macAddress: mac) == nil)
+    }
+
+    @Test func broadcastIsReadFromTheManufacturerData() throws {
+        // Company ID 0x02E5 (little-endian), flags (on), brightness, R, G, B, effect, preset, palette, MAC
+        let data = Data([0xE5, 0x02, 0x01, 200, 255, 128, 0, 9, 3, 6, 0x9C, 0x13, 0x9E, 0xBA, 0x75, 0x00])
+
+        let heard = try #require(WidgetBroadcastScan.broadcast(fromManufacturerData: data, rssi: -60))
+
+        #expect(heard.mac == "9c139eba7500")
+        #expect(heard.broadcast.isOn)
+        #expect(heard.broadcast.brightness == 200)
+        #expect(heard.broadcast.effect == 9)
+        #expect(heard.broadcast.rssi == -60)
+        #expect(WidgetBroadcastScan.broadcast(fromManufacturerData: Data([0x4C, 0x00, 0x01]), rssi: -60) == nil)
+    }
 }

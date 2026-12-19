@@ -14,6 +14,9 @@ struct WledWidgetController: Sendable {
         category: "WledWidgetController"
     )
 
+    /// An unchanged broadcast updates the widget only after this time, for its "updated" time.
+    static let unchangedBroadcastMilliseconds: Int64 = 30_000
+
     private let database: AppDatabase
     private let snapshotStore: WledWidgetSnapshotStore
 
@@ -36,6 +39,43 @@ struct WledWidgetController: Sendable {
             fallbackAddress: fallbackAddress,
             reloadTimelines: reloadTimelines
         )
+    }
+
+    /// Shows `broadcast`, heard in the background (`WidgetBroadcastScan`), on the widgets of the device with
+    /// `macAddress`. Skipped when the widget shows the same and was updated within ``unchangedBroadcastMilliseconds``.
+    /// Mirrors Android's `WledWidgetManager.showBroadcast`.
+    /// - Returns: Whether the widgets were updated.
+    @discardableResult
+    func showBroadcast(
+        macAddress: String,
+        broadcast: BleBroadcast,
+        nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) async -> Bool {
+        await database.waitUntilReady()
+        guard let device = try? await database.deviceRepository.findDeviceByMacAddress(address: macAddress) else {
+            return false
+        }
+        let cached = snapshotStore.load(macAddress: macAddress)
+        let snapshot = WidgetSnapshotKt.createWidgetSnapshotFromState(
+            device: device,
+            targetAddress: device.address,
+            defaultName: Device.defaultDisplayName,
+            state: broadcast.state,
+            isOnline: true,
+            macAddress: macAddress,
+            fallbackIsOn: false,
+            fallbackColor: cached?.color ?? -1,
+            fallbackSignalLevel: cached?.signalLevel ?? .good,
+            now: nowMs,
+            bleRssi: KotlinInt(int: broadcast.rssi)
+        )
+        let next = WledWidgetData(snapshot: snapshot)
+        if let cached, cached.hasSameVisibleState(as: next),
+           nowMs - cached.lastUpdated < Self.unchangedBroadcastMilliseconds {
+            return false
+        }
+        snapshotStore.save(next)
+        return true
     }
 
     /// Explicitly turns a device on or off and returns the updated `WidgetSnapshot`.
