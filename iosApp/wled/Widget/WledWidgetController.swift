@@ -115,6 +115,9 @@ struct WledWidgetController: Sendable {
             patch: JsonPost(
                 isOn: desiredIsOn.map(KotlinBoolean.init(bool:)),
                 brightness: desiredBrightness.map(KotlinInt.init(int:)),
+                presetId: nil,
+                segments: nil,
+                nightlight: nil,
                 verbose: true
             )
         )
