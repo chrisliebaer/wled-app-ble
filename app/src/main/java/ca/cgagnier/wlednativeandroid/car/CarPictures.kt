@@ -124,12 +124,12 @@ internal fun colorTilePicture(color: Int, active: Boolean = false): CarIcon =
 internal fun paletteTilePicture(palette: PaletteColors, active: Boolean = false): CarIcon =
     tilePicture(active) { fill -> fill.set(lookPaint(palette)) }
 
-/** A white symbol ([drawable]) the size of a tile, for rows next to rows with tiles. */
-internal fun Context.symbolTilePicture(drawable: Int): CarIcon {
+/** A symbol ([drawable], white unless [tint]) the size of a tile, for rows next to rows with tiles. */
+internal fun Context.symbolTilePicture(drawable: Int, tint: Int = POWER_ON_COLOR): CarIcon {
     val bitmap = createBitmap(PICTURE_PX, PICTURE_PX)
     val inset = (PICTURE_PX * (TILE_RING_SHARE + TILE_RING_GAP_SHARE)).toInt()
     ContextCompat.getDrawable(this, drawable)?.mutate()?.apply {
-        setTint(POWER_ON_COLOR)
+        setTint(tint)
         setBounds(inset, inset, PICTURE_PX - inset, PICTURE_PX - inset)
         draw(Canvas(bitmap))
     }

@@ -143,7 +143,10 @@ class DeviceScreen(carContext: CarContext, private val device: Device, initialSt
         // Like the web UI: greyed out while the effect draws without a palette (enabled until the metadata is read)
         val used = effect == null || looks?.usesPalette(effect) != false
         if (!used) {
-            return settingRow(R.string.car_palette, carContext.getString(R.string.car_palette_not_used), open = null)
+            // WLED's palette icon in the grey of the disabled row
+            val picture = carContext.symbolTilePicture(R.drawable.wled_palette_24, POWER_OFF_COLOR)
+            val text = carContext.getString(R.string.car_palette_not_used)
+            return settingRow(R.string.car_palette, text, picture, open = null)
         }
         // "Default" shows the palette the effect draws with
         val drawn = paletteId?.let { looks?.paletteDrawn(effect, it) ?: it }
