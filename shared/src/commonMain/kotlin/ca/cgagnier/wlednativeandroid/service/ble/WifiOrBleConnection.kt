@@ -39,6 +39,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private val logger = Logger.withTag("WifiOrBleConnection")
@@ -432,7 +433,11 @@ class WifiOrBleConnection(
         const val STATE_PATCH_REQUEST = "POST /json/si"
         const val STATE_BUFFER = 8
         val RECONNECT_TIMEOUT = 15.seconds
-        val FIRST_BLE_RETRY_DELAY = 1.seconds
+        /**
+         * Now and then a board doesn't answer the phone's single connection request (Bluetooth error 0x3E, more often
+         * with the classic ESP32): the attempt fails within a fraction of a second, and the next one usually connects.
+         */
+        val FIRST_BLE_RETRY_DELAY = 200.milliseconds
 
         fun combinedStatus(wifi: WebsocketStatus, ble: WebsocketStatus): WebsocketStatus = when {
             wifi == WebsocketStatus.CONNECTED || ble == WebsocketStatus.CONNECTED -> WebsocketStatus.CONNECTED

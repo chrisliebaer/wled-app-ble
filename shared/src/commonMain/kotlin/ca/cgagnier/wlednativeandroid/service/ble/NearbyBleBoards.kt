@@ -32,6 +32,7 @@ import kotlin.time.TimeSource
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private val logger = Logger.withTag("NearbyBleBoards")
@@ -280,8 +281,8 @@ class NearbyBleBoards(
         /** A pairing connection that fails within this time is tried once more, see [connectForPairing]. */
         private val QUICK_FAILURE: Duration = 5.seconds
 
-        /** Wait before that second attempt. */
-        private val RETRY_DELAY: Duration = 1.seconds
+        /** Wait before that second attempt: the board usually answers the next request, as in [WifiOrBleConnection]. */
+        private val RETRY_DELAY: Duration = 200.milliseconds
 
         /** The board may report this phone as connected for some seconds after it disconnected. */
         private val OWN_DISCONNECTION_TIME = 10.seconds

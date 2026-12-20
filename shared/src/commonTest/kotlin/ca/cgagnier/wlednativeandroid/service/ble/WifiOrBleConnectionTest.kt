@@ -27,6 +27,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -421,13 +422,13 @@ class WifiOrBleConnectionTest {
         connection.connect()
         runCurrent()
 
-        val attempts = listOf(1, 2, 4, 8, 15, 15).map { seconds ->
-            advanceTimeBy(seconds.seconds)
+        val attempts = listOf(200, 400, 800, 1600, 3200, 6400, 12800, 15000, 15000).map { millis ->
+            advanceTimeBy(millis.milliseconds)
             runCurrent()
             ble.connectCalls
         }
 
-        assertEquals(listOf(2, 3, 4, 5, 6, 7), attempts)
+        assertEquals(listOf(2, 3, 4, 5, 6, 7, 8, 9, 10), attempts)
     }
 
     /** Otherwise the board, which still reports this phone, would count as used by another one. */
