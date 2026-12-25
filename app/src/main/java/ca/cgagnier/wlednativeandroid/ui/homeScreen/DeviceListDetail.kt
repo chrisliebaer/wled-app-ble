@@ -22,8 +22,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,6 +41,7 @@ import ca.cgagnier.wlednativeandroid.ui.homeScreen.deviceEdit.DeviceEdit
 import ca.cgagnier.wlednativeandroid.ui.homeScreen.list.DeviceList
 import ca.cgagnier.wlednativeandroid.ui.homeScreen.list.DeviceListActions
 import ca.cgagnier.wlednativeandroid.ui.homeScreen.list.DeviceWebsocketListViewModel
+import ca.cgagnier.wlednativeandroid.ui.settingsScreen.rememberBluetoothPermissionController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -67,6 +71,18 @@ fun DeviceListDetail(
             viewModel.onLocalNetworkPermissionGranted()
         },
     )
+
+    val bluetoothPermission = rememberBluetoothPermissionController(
+        onGranted = { viewModel.onLocalNetworkPermissionGranted() },
+    )
+    var hasRequestedBluetooth by rememberSaveable { mutableStateOf(false) }
+    // Android shows only one permission request at a time
+    LaunchedEffect(localNetworkPermission.isChecked) {
+        if (localNetworkPermission.isChecked && !hasRequestedBluetooth) {
+            hasRequestedBluetooth = true
+            if (!bluetoothPermission.isGranted) bluetoothPermission.request()
+        }
+    }
 
     LaunchedEffect(initialDeviceMacAddress) {
         if (initialDeviceMacAddress != null) {

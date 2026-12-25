@@ -31,7 +31,7 @@ data class UserPreferences(
     val soundSyncBetaEnabled: Boolean = false,
     val holidayThemesEnabled: Boolean = true,
     val holidayThemeOverride: HolidayTheme? = null,
-    val bluetoothEnabled: Boolean = false,
+    val bluetoothEnabled: Boolean = true,
     val connectionPreference: ConnectionPreference = ConnectionPreference.PreferWifi,
     val hideOfflineInCar: Boolean = false,
 )

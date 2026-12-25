@@ -21,14 +21,19 @@ import androidx.core.app.ActivityCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import ca.cgagnier.wlednativeandroid.service.hasLocalNetworkPermission
 
-internal data class LocalNetworkPermissionController(val isDenied: Boolean, val requestLocalNetworkAccess: () -> Unit)
+/** @property isChecked Whether the user has answered the request, or none was needed. */
+internal data class LocalNetworkPermissionController(
+    val isDenied: Boolean,
+    val isChecked: Boolean,
+    val requestLocalNetworkAccess: () -> Unit,
+)
 
 @Composable
 internal fun rememberLocalNetworkPermissionController(
     onPermissionGranted: () -> Unit,
 ): LocalNetworkPermissionController {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN) {
-        return LocalNetworkPermissionController(isDenied = false, requestLocalNetworkAccess = {})
+        return LocalNetworkPermissionController(isDenied = false, isChecked = true, requestLocalNetworkAccess = {})
     }
 
     val context = LocalContext.current
@@ -78,6 +83,7 @@ internal fun rememberLocalNetworkPermissionController(
 
     return LocalNetworkPermissionController(
         isDenied = isPermissionDenied,
+        isChecked = hasCompletedPermissionCheck,
         requestLocalNetworkAccess = {
             isExplicitUserRetry = true
             permissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
